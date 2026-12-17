@@ -82,7 +82,7 @@ s=s[:nav_start]+s[nav_start:].replace('function navigateTo(view) {',"""function 
 # Present direct, clearly labeled actions on the actual payslip preview.
 old='id="btn-confirm-and-download-pdf" onclick="openPayslipDelivery()"'
 assert old in s
-s=s.replace(old,'id="btn-confirm-and-download-pdf" onclick="completePayslipDelivery(\\'download\\')"',1)
+s=s.replace(old, """id="btn-confirm-and-download-pdf" onclick="completePayslipDelivery('download')" """.strip(),1)
 # The existing button is generated with new wording when opening a boleta;
 # its label must be correct for both new and already-paid receipts.
 s=s.replace('Confirmar Pago y Descargar PDF A4','Descargar PDF A4')
