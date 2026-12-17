@@ -211,7 +211,7 @@ assert '</application>' in m
 m=m.replace('</application>','''    <provider
             android:name=".PdfShareProvider"
             android:authorities="com.controlasistencia.app.pdfshare"
-            android:exported="true"
+            android:exported="false"
             android:grantUriPermissions="true" />
     </application>''',1)
 manifest.write_text(m,encoding='utf-8')
