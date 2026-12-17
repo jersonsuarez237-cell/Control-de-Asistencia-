@@ -27,6 +27,19 @@ jobs:
         run: python3 scripts/add-whatsapp-v1.3.5.py
       - name: Reparar accesos visibles Mi negocio y WhatsApp
         run: python3 scripts/fix-settings-whatsapp-v1.3.6.py
+      - name: Reparar boletas, eliminacion y recursos sin conexion
+        run: python3 scripts/fix-payments-v1.3.7.py
+      - name: Preparar bibliotecas locales para Android
+        run: |
+          mkdir -p app/src/main/assets/vendor
+          curl -fL --retry 3 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js' -o app/src/main/assets/vendor/jspdf.umd.min.js
+          curl -fL --retry 3 'https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js' -o app/src/main/assets/vendor/jspdf.plugin.autotable.min.js
+          curl -fL --retry 3 'https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js' -o app/src/main/assets/vendor/lucide.min.js
+          npx --yes tailwindcss@3.4.17 -i app/src/main/assets/vendor/tailwind-input.css -o app/src/main/assets/vendor/tailwind.css --content app/src/main/assets/index.html --minify
+          test -s app/src/main/assets/vendor/jspdf.umd.min.js
+          test -s app/src/main/assets/vendor/jspdf.plugin.autotable.min.js
+          test -s app/src/main/assets/vendor/lucide.min.js
+          test -s app/src/main/assets/vendor/tailwind.css
       - name: Validar sintaxis JavaScript
         run: |
           python3 - <<'PY'
@@ -52,6 +65,6 @@ jobs:
       - name: Publicar APK descargable
         uses: actions/upload-artifact@v4
         with:
-          name: Control-Asistencia-v1.3.6-debug
+          name: Control-Asistencia-v1.3.7-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
