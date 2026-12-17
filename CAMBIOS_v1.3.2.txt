@@ -1,0 +1,1 @@
+v1.3.2: evita eliminar empleados con jornadas pendientes de pago; muestra cantidad e importe pendientes y comprueba nuevamente antes de borrar. Permite eliminar al trabajador si no tiene pendientes, conservando boletas y jornadas pagadas en el historial. versionCode 6.

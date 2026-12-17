@@ -1,0 +1,2341 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Control Personal">
+    <meta name="application-name" content="Control Personal">
+    <meta name="description" content="Control de asistencia de empleados, jornadas de 8 horas con horas extras y boletas de pago en PDF tamaño A4.">
+    <link id="pwa-apple-touch-icon" rel="apple-touch-icon" href="icons/icon-192.png">
+    <link id="pwa-favicon" rel="icon" type="image/png" href="icons/icon-192.png">
+    <link id="pwa-manifest" rel="manifest" href="manifest.webmanifest">
+    <title>Gestión de Personal, Jornadas 8h y Boletas PDF</title>
+    <!-- Tailwind CSS vía CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Fuente Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- jsPDF y jsPDF-AutoTable para generación nativa de PDF Tamaño A4 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f1f5f9;
+            color: #0f172a;
+            padding-top: env(safe-area-inset-top);
+            padding-bottom: calc(env(safe-area-inset-bottom) + 4.5rem);
+            -webkit-tap-highlight-color: transparent;
+        }
+        @media (min-width: 768px) {
+            body {
+                padding-bottom: env(safe-area-inset-bottom);
+            }
+        }
+        /* Configuración de impresión tamaño Carta (Letter: 8.5in x 11in) */
+        @page {
+            size: A4 portrait;
+            margin: 0.5in;
+        }
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #letter-receipt-sheet, #letter-receipt-sheet * {
+                visibility: visible;
+            }
+            #letter-receipt-sheet {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+                box-shadow: none !important;
+                border: none !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+        }
+        .modern-picker { min-height: 46px; color-scheme: light; accent-color: #2563eb; }
+        .modern-picker:focus { outline: none; box-shadow: 0 0 0 3px rgba(37,99,235,.14); }
+        input[type="date"], input[type="time"] { font-variant-numeric: tabular-nums; }
+        /* Hoja tamaño A4 en vista previa */
+        .letter-paper {
+            width: 100%;
+            max-width: 794px; /* A4 a 96dpi */
+            min-height: 1123px; /* A4 a 96dpi */
+            background: #ffffff;
+        }
+        /* Animación sutil para banner de instalación */
+        @keyframes slideUpFade {
+            from { opacity: 0; transform: translateY(16px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-slide-up {
+            animation: slideUpFade 0.35s ease-out forwards;
+        }
+    
+/* Interfaz de asistencia: componentes accesibles y sin selectores nativos */
+.att-employee-cards {display:flex;flex-direction:column;gap:9px;max-height:206px;overflow:auto;padding:3px 2px}
+.att-person {display:flex;align-items:center;gap:12px;text-align:left;padding:12px 14px;background:#f8fafc;border:1.5px solid #e2e8f0;border-radius:17px;transition:background .15s,border-color .15s,transform .15s;width:100%}
+.att-person:active,.att-value-button:active {transform:scale(.99)}
+.att-person.selected {background:#ecfdf5;border-color:#10b981;box-shadow:0 0 0 1px rgba(16,185,129,.18)}
+.att-avatar{display:grid;place-items:center;height:42px;width:42px;border-radius:14px;background:#d1fae5;color:#047857;font-size:17px;font-weight:800;flex-shrink:0}
+.att-value-button{display:flex;align-items:center;gap:9px;border:1px solid #dbe5ee;border-radius:15px;background:#f8fafc;padding:12px;width:100%;min-height:49px;text-align:left;font-size:14px;font-weight:700;color:#0f172a}
+.att-picker-shade{position:fixed;inset:0;z-index:100;background:rgba(2,6,23,.72);display:flex;align-items:flex-end;justify-content:center;padding-top:env(safe-area-inset-top)}
+.att-picker-panel{background:#fff;border-radius:26px 26px 0 0;width:100%;max-width:520px;max-height:86vh;overflow:auto;padding:21px 19px calc(22px + env(safe-area-inset-bottom));box-shadow:0 -10px 55px rgba(2,6,23,.2)}
+.att-picker-header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px;font-weight:800;color:#0f172a}
+.att-picker-close{border:0;background:#f1f5f9;border-radius:12px;padding:8px 12px;font-size:16px;color:#475569}
+.att-calendar-title{display:flex;align-items:center;justify-content:space-between;margin:16px 0;font-weight:800}
+.att-cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.att-cal-day{border:0;border-radius:12px;height:41px;font-weight:600;background:transparent;color:#0f172a}
+.att-cal-day.active{background:#059669;color:white}
+.att-cal-day.today{outline:1px solid #10b981}
+.att-wheel-cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0}
+.att-wheel{height:216px;overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior:contain;border-radius:15px;background:#f8fafc;padding:72px 0;scrollbar-width:none}
+.att-wheel::-webkit-scrollbar{display:none}
+.att-wheel button{display:block;width:100%;height:48px;scroll-snap-align:center;border:0;background:transparent;color:#64748b;font-size:21px;font-weight:600}
+.att-wheel button.active{color:#047857;background:#d1fae5;font-size:25px;border-radius:12px}
+.att-picker-confirm{display:block;width:100%;background:#059669;color:white;padding:14px;border-radius:14px;font-weight:800;margin-top:15px}
+</style>
+</head>
+<body class="min-h-screen flex flex-col overflow-x-hidden">
+    <!-- Barra Superior -->
+    <header class="bg-slate-900 text-white shadow-lg sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col md:flex-row justify-between items-center gap-3">
+            <div class="w-full md:w-auto flex items-center justify-between">
+                <div class="flex items-center gap-3 cursor-pointer" onclick="navigateTo('employees')">
+                    <div class="bg-emerald-500 p-2 rounded-xl text-slate-950 shadow-sm">
+                        <i data-lucide="briefcase" class="w-5 h-5 sm:w-6 sm:h-6"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-base sm:text-xl font-extrabold tracking-tight flex items-center gap-2">
+                            Control Personal
+                            <span class="text-[10px] uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full">Jornada 8h</span>
+                        </h1>
+                        <p class="text-[11px] sm:text-xs text-slate-400">Asistencia, Horas Extras y Boletas PDF</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Navegación Principal y Herramientas -->
+            <div class="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 w-full md:w-auto">
+                <button onclick="navigateTo('employees')" id="nav-employees-btn"
+                    class="hidden md:flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white shadow-sm transition">
+                    <i data-lucide="users" class="w-4 h-4"></i>
+                    <span>Empleados</span>
+                </button>
+
+                <button onclick="openQuickAttendanceModal()"
+                    class="hidden md:flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition">
+                    <i data-lucide="clock" class="w-4 h-4"></i>
+                    <span>+ Registrar Asistencia</span>
+                </button>
+
+                <button onclick="navigateTo('receipts')" id="nav-receipts-btn"
+                    class="hidden md:flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+                    <i data-lucide="file-check-2" class="w-4 h-4 text-amber-400"></i>
+                    <span>Boletas Emitidas</span>
+                </button>
+
+                <button onclick="exportCSVReport()"
+                    class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition" title="Exportar Reporte CSV / Excel">
+                    <i data-lucide="file-spreadsheet" class="w-4 h-4 text-teal-400"></i>
+                </button>
+
+                <button onclick="openCompanySettingsModal()"
+                    class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition" title="Configuración de Empresa y Moneda">
+                    <i data-lucide="settings" class="w-4 h-4"></i>
+                </button>
+
+                <button onclick="exportBackupJSON()"
+                    class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition" title="Descargar Respaldo JSON">
+                    <i data-lucide="download" class="w-4 h-4 text-blue-400"></i>
+                </button>
+
+                <label class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer" title="Importar Respaldo JSON">
+                    <i data-lucide="upload" class="w-4 h-4 text-emerald-400"></i>
+                    <input type="file" accept=".json" class="hidden" onchange="importBackupJSON(event)">
+                </label>
+            </div>
+        </div>
+    </header>
+
+    <!-- Barra de Navegación Inferior Estilo App Nativa (Visible en Celulares < 768px) -->
+    <nav class="md:hidden fixed bottom-0 inset-x-0 bg-slate-900/95 backdrop-blur-md border-t border-slate-800 text-slate-300 z-40 no-print" style="padding-bottom: env(safe-area-inset-bottom);">
+        <div class="grid grid-cols-4 h-16">
+            <button onclick="navigateTo('employees')" id="mobile-nav-employees"
+                class="flex flex-col items-center justify-center gap-1 text-blue-400 font-bold text-[11px] active:bg-slate-800 transition">
+                <i data-lucide="users" class="w-5 h-5"></i>
+                <span>Empleados</span>
+            </button>
+
+            <button onclick="openQuickAttendanceModal()"
+                class="flex flex-col items-center justify-center gap-1 text-emerald-400 font-bold text-[11px] active:bg-slate-800 transition">
+                <div class="bg-emerald-500 text-slate-950 p-1.5 rounded-xl shadow">
+                    <i data-lucide="plus" class="w-4 h-4 stroke-[3]"></i>
+                </div>
+                <span>Asistencia</span>
+            </button>
+
+            <button onclick="navigateTo('receipts')" id="mobile-nav-receipts"
+                class="flex flex-col items-center justify-center gap-1 text-slate-400 font-semibold text-[11px] active:bg-slate-800 transition">
+                <i data-lucide="file-check-2" class="w-5 h-5"></i>
+                <span>Boletas</span>
+            </button>
+            <button type="button" onclick="openCompanySettingsModal()" aria-label="Abrir configuración de empresa"
+                class="flex flex-col items-center justify-center gap-1 text-slate-300 font-semibold text-[11px] active:bg-slate-800 transition">
+                <i data-lucide="settings" class="w-5 h-5"></i><span>Configuración</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- Contenedor Principal -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+        <!-- =====================================================================
+             VISTA 1: DIRECTORIO DE EMPLEADOS (APARTADO PRINCIPAL)
+             ===================================================================== -->
+        <section id="view-employees" class="space-y-6">
+            <!-- Encabezado y KPIs Globales -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+                <div>
+                    <h2 class="text-xl font-bold text-slate-900">Directorio de Empleados</h2>
+                    <p class="text-sm text-slate-500">Selecciona un empleado para ver su historial detallado de asistencia, horas extras y emitir su boleta de pago.</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <button onclick="openEmployeeModal()"
+                        class="flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold px-4 py-2.5 rounded-xl shadow-sm transition">
+                        <i data-lucide="user-plus" class="w-4 h-4 text-emerald-400"></i>
+                        <span>Nuevo Empleado</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Resumen General Rápido -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
+                    <div>
+                        <span class="text-xs font-semibold uppercase text-slate-400">Personal Registrado</span>
+                        <p id="global-emp-count" class="text-2xl font-extrabold text-slate-900 mt-0.5">0</p>
+                    </div>
+                    <div class="bg-blue-50 text-blue-600 p-3 rounded-xl">
+                        <i data-lucide="users" class="w-6 h-6"></i>
+                    </div>
+                </div>
+                <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
+                    <div>
+                        <span class="text-xs font-semibold uppercase text-slate-400">Horas Pendientes de Pago</span>
+                        <p id="global-pending-hours" class="text-2xl font-extrabold text-indigo-600 mt-0.5">0.00 hrs</p>
+                    </div>
+                    <div class="bg-indigo-50 text-indigo-600 p-3 rounded-xl">
+                        <i data-lucide="clock" class="w-6 h-6"></i>
+                    </div>
+                </div>
+                <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
+                    <div>
+                        <span class="text-xs font-semibold uppercase text-slate-400">Saldo Total por Pagar</span>
+                        <p id="global-pending-pay" class="text-2xl font-extrabold text-emerald-600 mt-0.5">S/ 0.00</p>
+                    </div>
+                    <div class="bg-emerald-50 text-emerald-600 p-3 rounded-xl">
+                        <i data-lucide="wallet" class="w-6 h-6"></i>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Buscador de Empleados -->
+            <div class="flex flex-col sm:flex-row gap-3 items-center justify-between">
+                <div class="relative w-full sm:w-96">
+                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-3"></i>
+                    <input type="text" id="search-employee-input" oninput="renderEmployeesDirectory()"
+                        placeholder="Buscar empleado por nombre, DNI o cargo..."
+                        class="w-full pl-10 pr-4 py-2 bg-white border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                </div>
+                <div class="flex items-center gap-2 text-xs text-slate-500">
+                    <span>Base de cálculo: <strong>Jornada estándar de 8 horas</strong> + pago por horas extras en soles.</span>
+                </div>
+            </div>
+
+            <!-- Grid de Tarjetas de Empleados -->
+            <div id="employees-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                <!-- Tarjetas generadas dinámicamente -->
+            </div>
+
+            <!-- Estado Vacío de Empleados -->
+            <div id="empty-employees-state" class="hidden bg-white rounded-2xl border border-slate-200 p-12 text-center space-y-3">
+                <div class="w-16 h-16 bg-slate-100 text-slate-400 rounded-full flex items-center justify-center mx-auto">
+                    <i data-lucide="user-x" class="w-8 h-8"></i>
+                </div>
+                <h3 class="text-lg font-bold text-slate-800">Aún no tienes empleados registrados</h3>
+                <p class="text-sm text-slate-500 max-w-md mx-auto">Comienza agregando a tus trabajadores con su tarifa por jornada de 8 horas o carga datos de ejemplo para probar el sistema.</p>
+                <div class="pt-2 flex flex-wrap justify-center gap-3">
+                    <button onclick="openEmployeeModal()" class="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl transition">
+                        + Agregar Primer Empleado
+                    </button>
+                    <button onclick="loadDemoData()" class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold rounded-xl transition">
+                        Cargar Datos de Ejemplo
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- =====================================================================
+             VISTA 2: PERFIL E HISTORIAL INDIVIDUAL DEL EMPLEADO SELECCIONADO
+             ===================================================================== -->
+        <section id="view-employee-detail" class="hidden space-y-6">
+            <!-- Barra de retorno y acciones del empleado -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+                <div class="flex items-start sm:items-center gap-4">
+                    <button onclick="navigateTo('employees')"
+                        class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition shrink-0" title="Volver al directorio">
+                        <i data-lucide="arrow-left" class="w-5 h-5"></i>
+                    </button>
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h2 id="detail-emp-name" class="text-xl sm:text-2xl font-extrabold text-slate-900">Nombre Empleado</h2>
+                            <span id="detail-emp-doc" class="text-xs font-medium bg-slate-100 text-slate-600 px-2.5 py-0.5 rounded-lg">DNI: -</span>
+                        </div>
+                        <p id="detail-emp-role" class="text-sm text-slate-500 mt-0.5">Cargo / Servicio • Tarifa jornada 8h: S/ 0.00</p>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <button onclick="openEmployeeModal(selectedEmployeeId)"
+                        class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+                        <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                        <span>Editar Datos / Tarifa</span>
+                    </button>
+                    <button onclick="openQuickAttendanceModal(selectedEmployeeId)"
+                        class="flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition">
+                        <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                        <span>Registrar Día Trabajado</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Filtros del Historial del Empleado -->
+            <div class="bg-white p-4 sm:p-5 rounded-2xl shadow-sm border border-slate-200 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 flex-grow">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">Estado de Pago</label>
+                        <select id="detail-filter-status" onchange="renderEmployeeDetail()"
+                            class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                            <option value="pending">Pendientes de Pago (Por Liquidar)</option>
+                            <option value="all">Todo el Historial (Pendientes y Pagados)</option>
+                            <option value="paid">Solo Ya Pagados</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">Desde Fecha</label>
+                        <input type="date" id="detail-filter-from" onchange="renderEmployeeDetail()"
+                            class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">Hasta Fecha</label>
+                        <input type="date" id="detail-filter-to" onchange="renderEmployeeDetail()"
+                            class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="setDetailWeekFilter()" class="px-3 py-2 text-xs font-semibold bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 rounded-xl transition">
+                        Esta Semana
+                    </button>
+                    <button onclick="clearDetailFilters()" class="px-3 py-2 text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-xl transition">
+                        Limpiar Fechas
+                    </button>
+                </div>
+            </div>
+
+            <!-- Lista de Historial de Asistencia del Empleado -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="px-5 py-4 border-b border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                        <i data-lucide="calendar-days" class="w-5 h-5 text-blue-600"></i>
+                        <span>Historial de Asistencia y Jornadas</span>
+                    </h3>
+                    <span id="detail-records-count" class="text-xs font-semibold text-slate-500 bg-white px-3 py-1 rounded-full border border-slate-200">
+                        0 registros mostrados
+                    </span>
+                </div>
+
+                <!-- Tabla / Lista Responsiva -->
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                                <th class="py-3.5 px-4">Fecha</th>
+                                <th class="py-3.5 px-4">Ingreso / Salida</th>
+                                <th class="py-3.5 px-4">Servicio / Labor Realizada</th>
+                                <th class="py-3.5 px-4 text-right">Hrs Normales (≤8h)</th>
+                                <th class="py-3.5 px-4 text-right">Hrs Extras (>8h)</th>
+                                <th class="py-3.5 px-4 text-right">Pago Día</th>
+                                <th class="py-3.5 px-4 text-center">Estado</th>
+                                <th class="py-3.5 px-4 text-center">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="detail-attendance-list" class="divide-y divide-slate-100 text-sm">
+                            <!-- Filas generadas dinámicamente -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Estado Vacío en Historial Individual -->
+                <div id="detail-empty-state" class="hidden py-12 px-4 text-center">
+                    <p class="text-base font-semibold text-slate-700">No hay registros de asistencia con los filtros actuales</p>
+                    <p class="text-xs text-slate-500 mt-1">Registra una nueva jornada para este empleado o cambia el filtro de estado/fechas.</p>
+                </div>
+
+                <!-- PIE DE LISTA: RESUMEN TOTAL A PAGAR Y BOTÓN DE BOLETA PDF -->
+                <div id="detail-footer-summary" class="bg-slate-900 text-white p-5 sm:p-6 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-8 w-full lg:w-auto">
+                        <div>
+                            <span class="text-[11px] uppercase tracking-wider text-slate-400 block">Días Listados</span>
+                            <span id="summary-days-count" class="text-lg font-bold text-white">0 días</span>
+                        </div>
+                        <div>
+                            <span class="text-[11px] uppercase tracking-wider text-slate-400 block">Horas Normales</span>
+                            <span id="summary-regular-hours" class="text-lg font-bold text-blue-400">0.00 hrs</span>
+                        </div>
+                        <div>
+                            <span class="text-[11px] uppercase tracking-wider text-slate-400 block">Horas Extras</span>
+                            <span id="summary-overtime-hours" class="text-lg font-bold text-amber-400">0.00 hrs</span>
+                        </div>
+                        <div>
+                            <span class="text-[11px] uppercase tracking-wider text-slate-400 block">Monto Total</span>
+                            <span id="summary-total-amount" class="text-2xl font-extrabold text-emerald-400">S/ 0.00</span>
+                        </div>
+                    </div>
+
+                    <div class="w-full lg:w-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                        <button id="btn-emit-payslip" onclick="openPaySlipPreviewModal()"
+                            class="px-5 py-3.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm rounded-xl shadow-lg transition flex items-center justify-center gap-2">
+                            <i data-lucide="file-text" class="w-5 h-5"></i>
+                            <span>Emitir Boleta y Pagar (PDF A4)</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- =====================================================================
+             VISTA 3: HISTORIAL DE BOLETAS DE PAGO EMITIDAS
+             ===================================================================== -->
+        <section id="view-receipts" class="hidden space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+                <div>
+                    <h2 class="text-xl font-bold text-slate-900">Historial de Boletas de Pago Emitidas</h2>
+                    <p class="text-sm text-slate-500">Comprobantes de liquidación generados. Puedes volver a visualizar o descargar el PDF tamaño A4 en cualquier momento.</p>
+                </div>
+                <button onclick="navigateTo('employees')" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition">
+                    Volver a Empleados
+                </button>
+            </div>
+
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                                <th class="py-3.5 px-4">N° Boleta</th>
+                                <th class="py-3.5 px-4">Fecha Pago</th>
+                                <th class="py-3.5 px-4">Empleado</th>
+                                <th class="py-3.5 px-4">Periodo Liquidado</th>
+                                <th class="py-3.5 px-4 text-right">Horas Totales</th>
+                                <th class="py-3.5 px-4 text-right">Monto Pagado</th>
+                                <th class="py-3.5 px-4 text-center">Documento PDF</th>
+                            </tr>
+                        </thead>
+                        <tbody id="issued-receipts-table" class="divide-y divide-slate-100 text-sm">
+                            <!-- Filas dinámicas -->
+                        </tbody>
+                    </table>
+                </div>
+                <div id="empty-receipts-state" class="hidden py-12 text-center text-slate-500 text-sm">
+                    Aún no se ha emitido ninguna boleta de pago. Entra al perfil de un empleado para liquidar sus horas trabajadas.
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- =========================================================================
+         MODAL 1: AGREGAR / EDITAR EMPLEADO
+         ========================================================================= -->
+    <div id="employee-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden">
+            <div class="px-6 py-4 bg-slate-900 text-white flex justify-between items-center">
+                <h3 id="emp-modal-title" class="font-bold text-base flex items-center gap-2">
+                    <i data-lucide="user-plus" class="w-5 h-5 text-emerald-400"></i>
+                    <span>Registrar Nuevo Empleado</span>
+                </h3>
+                <button onclick="closeEmployeeModal()" class="text-slate-400 hover:text-white">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <form id="employee-form" class="p-6 space-y-4">
+                <input type="hidden" id="emp-edit-id" value="">
+
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Nombre Completo del Empleado *</label>
+                    <input type="text" id="emp-name" required placeholder="Ej. Juan Carlos Pérez"
+                        class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:bg-white">
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-slate-600 mb-1">DNI / Documento ID</label>
+                        <input type="text" id="emp-doc" placeholder="Ej. 45891234"
+                            class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Cargo / Servicio Principal *</label>
+                        <input type="text" id="emp-role" required placeholder="Ej. Operario / Técnico / Ventas"
+                            class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:bg-white">
+                    </div>
+                </div>
+
+                <div class="p-4 bg-blue-50/70 border border-blue-200 rounded-xl space-y-3">
+                    <div class="flex items-center gap-2 text-blue-900 font-bold text-xs uppercase">
+                        <i data-lucide="calculator" class="w-4 h-4"></i>
+                        <span>Esquema Salarial (Jornada Base de 8 Horas)</span>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Pago por Jornada de 8h (<span class="currency-label">S/</span>) *</label>
+                            <input type="number" id="emp-daily-rate" step="0.01" min="0" required placeholder="80.00" oninput="updateEmpRatePreview()"
+                                class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm font-semibold focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div class="rounded-xl border border-blue-200 bg-white p-3 space-y-2">
+                            <label class="flex items-start gap-2 text-xs font-semibold text-slate-700">
+                                <input type="checkbox" id="emp-overtime-same" checked onchange="toggleCustomOvertimeRate(); updateEmpRatePreview()" class="mt-0.5 h-4 w-4 rounded accent-blue-600">
+                                <span>Pagar cada hora extra al mismo valor de la hora normal (jornada ÷ 8)</span>
+                            </label>
+                            <div id="emp-custom-overtime-wrap" class="hidden">
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Importe por hora extra (S/) *</label>
+                                <input type="number" id="emp-overtime-rate" step="0.01" min="0" value="0" oninput="updateEmpRatePreview()" placeholder="Ej. 12.00"
+                                    class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm font-semibold focus:ring-2 focus:ring-blue-500">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="text-xs text-slate-600 flex justify-between pt-2 border-t border-blue-200/70">
+                        <span>Valor hora normal (÷ 8h): <strong id="emp-preview-hour-rate" class="text-blue-700">S/ 0.00</strong></span>
+                        <span>Pago por hora extra: <strong id="emp-preview-extra-rate" class="text-amber-700">S/ 0.00</strong></span>
+                    </div>
+                </div>
+
+                <div class="flex justify-end gap-2.5 pt-2">
+                    <button type="button" onclick="closeEmployeeModal()" class="px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl">Cancelar</button>
+                    <button type="submit" class="px-5 py-2.5 text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-xl shadow-sm">
+                        Guardar Empleado
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- =========================================================================
+         MODAL 2: REGISTRAR / EDITAR ASISTENCIA DIARIA (JORNADA 8H + EXTRAS)
+         ========================================================================= -->
+    <div id="attendance-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-[26px] shadow-2xl max-w-lg w-full overflow-hidden max-h-[95vh] flex flex-col">
+            <div class="px-6 py-4 bg-slate-900 text-white flex justify-between items-center">
+                <h3 id="att-modal-title" class="font-bold text-base flex items-center gap-2">
+                    <i data-lucide="clock" class="w-5 h-5 text-emerald-400"></i>
+                    <span>Registrar Asistencia Diaria</span>
+                </h3>
+                <button onclick="closeAttendanceModal()" class="text-slate-400 hover:text-white">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <form id="attendance-form" class="p-6 space-y-4 overflow-y-auto">
+                <input type="hidden" id="att-edit-id" value="">
+
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Buscar trabajador por nombre o DNI *</label>
+                    <div class="relative mb-2">
+                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                        <input type="search" id="att-employee-search" oninput="filterAttendanceEmployees()" placeholder="Escribe un nombre o número de DNI..."
+                            class="w-full pl-9 pr-3.5 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:bg-white">
+                    </div>
+                    <select id="att-employee-id" required onchange="onAttendanceEmployeeChange()" class="sr-only" tabindex="-1" aria-label="Trabajador seleccionado"></select>
+                    <div id="att-employee-cards" class="att-employee-cards" role="radiogroup" aria-label="Seleccionar trabajador"></div>
+                    <p id="att-employee-count" class="text-[11px] text-slate-400 mt-1"></p>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Fecha de Labor *</label>
+                        <input type="date" id="att-date" required class="sr-only" tabindex="-1" aria-label="Fecha de labor">
+                        <button type="button" class="att-value-button" onclick="openAttDatePicker()"><i data-lucide="calendar-days" class="w-5 h-5 text-emerald-600"></i><span id="att-date-label">Elegir fecha</span><i data-lucide="chevron-right" class="w-4 h-4 text-slate-400 ml-auto"></i></button>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Tarifa Jornada 8h (<span class="currency-label">S/</span>) *</label>
+                        <input type="number" id="att-daily-rate" step="0.01" min="0" required oninput="updateAttendanceCalculationPreview()"
+                            class="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm font-semibold focus:ring-2 focus:ring-blue-500">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Hora de Ingreso *</label>
+                        <input type="time" id="att-time-in" step="300" required oninput="updateAttendanceCalculationPreview()" class="sr-only" tabindex="-1" aria-label="Hora de ingreso">
+                        <button type="button" class="att-value-button" onclick="openAttTimePicker('in')"><i data-lucide="clock" class="w-5 h-5 text-emerald-600"></i><span id="att-time-in-label">08:00</span><i data-lucide="chevron-right" class="w-4 h-4 text-slate-400 ml-auto"></i></button>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Hora de Salida *</label>
+                        <input type="time" id="att-time-out" step="300" required oninput="updateAttendanceCalculationPreview()" class="sr-only" tabindex="-1" aria-label="Hora de salida">
+                        <button type="button" class="att-value-button" onclick="openAttTimePicker('out')"><i data-lucide="clock" class="w-5 h-5 text-blue-600"></i><span id="att-time-out-label">08:00</span><i data-lucide="chevron-right" class="w-4 h-4 text-slate-400 ml-auto"></i></button>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Tipo de Servicio / Descripción de Labor *</label>
+                    <input type="text" id="att-service-desc" required placeholder="Ej. Mantenimiento eléctrico, Atención al cliente, Producción..."
+                        class="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500">
+                </div>
+
+                <!-- Desglose en Tiempo Real de Jornada 8h + Horas Extras -->
+                <div class="bg-slate-900 text-white rounded-xl p-4 space-y-2.5 text-xs">
+                    <div class="flex justify-between items-center border-b border-slate-800 pb-2">
+                        <span class="text-slate-400">Tiempo Total Trabajado:</span>
+                        <span id="calc-total-hours" class="text-sm font-bold text-white">0.00 hrs (0h 00m)</span>
+                    </div>
+                    <div class="flex justify-between items-center">
+                        <span class="text-slate-300">Horas Normales (hasta 8h):</span>
+                        <span id="calc-reg-detail" class="font-semibold text-blue-400">0.00h × S/ 0.00 = S/ 0.00</span>
+                    </div>
+                    <div class="flex justify-between items-center">
+                        <span class="text-slate-300">Horas Extras (excedente > 8h):</span>
+                        <span id="calc-ot-detail" class="font-semibold text-amber-400">0.00h × S/ 0.00 = S/ 0.00</span>
+                    </div>
+                    <div class="flex justify-between items-center pt-2 border-t border-slate-800">
+                        <span class="font-bold uppercase text-slate-300">Total a Pagar del Día:</span>
+                        <span id="calc-day-total" class="text-lg font-extrabold text-emerald-400">S/ 0.00</span>
+                    </div>
+                </div>
+
+                <div class="flex justify-end gap-2.5 pt-2">
+                    <button type="button" onclick="closeAttendanceModal()" class="px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl">Cancelar</button>
+                    <button type="submit" class="px-5 py-2.5 text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-sm">
+                        Guardar Registro
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+
+    <div id="att-custom-picker" class="att-picker-shade hidden" role="dialog" aria-modal="true" aria-label="Seleccionar fecha u hora"><div class="att-picker-panel">
+        <div class="att-picker-header"><span id="att-picker-title">Seleccionar</span><button type="button" class="att-picker-close" onclick="closeAttPicker()" aria-label="Cerrar">✕</button></div>
+        <div id="att-picker-content"></div><button class="att-picker-confirm" type="button" onclick="confirmAttPicker()">Confirmar selección</button>
+    </div></div>
+    <!-- =========================================================================
+         MODAL 3: BOLETA DE PAGO EN FORMATO A4 Y DESCARGA PDF
+         ========================================================================= -->
+    <div id="payslip-modal" class="fixed inset-0 bg-slate-900/75 backdrop-blur-xs z-50 hidden flex items-center justify-center p-2 sm:p-4">
+        <div class="bg-slate-200 rounded-2xl shadow-2xl max-w-4xl w-full max-h-[95vh] flex flex-col overflow-hidden">
+            <!-- Barra de acciones del Modal Boleta -->
+            <div class="px-5 py-3.5 bg-slate-900 text-white flex flex-wrap justify-between items-center gap-3 no-print">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="file-check" class="w-5 h-5 text-emerald-400"></i>
+                    <span class="font-bold text-sm sm:text-base">Vista Previa Boleta de Pago (Formato A4)</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button id="btn-confirm-and-download-pdf" onclick="confirmPaymentAndDownloadPDF()"
+                        class="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm rounded-xl shadow transition flex items-center gap-1.5">
+                        <i data-lucide="file-down" class="w-4 h-4"></i>
+                        <span>Confirmar Pago y Descargar PDF A4</span>
+                    </button>
+                    <button onclick="window.print()"
+                        class="px-3 py-2 bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold rounded-xl transition flex items-center gap-1.5" title="Imprimir directamente">
+                        <i data-lucide="printer" class="w-4 h-4"></i>
+                    </button>
+                    <button onclick="closePaySlipModal()" class="p-1.5 text-slate-400 hover:text-white">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Contenedor con scroll de la hoja tamaño Carta -->
+            <div class="p-4 sm:p-8 overflow-y-auto flex justify-center">
+                <div id="letter-receipt-sheet" class="letter-paper p-8 sm:p-12 shadow-xl border border-slate-300 text-slate-900 flex flex-col justify-between">
+                    <div>
+                        <!-- Cabecera Empresa y Número de Boleta -->
+                        <div class="flex justify-between items-start border-b-2 border-slate-800 pb-5">
+                            <div class="flex items-start gap-3">
+                                <img id="pdf-company-logo" class="hidden w-16 h-16 object-contain" alt="Logo empresa">
+                                <div>
+                                <h2 id="pdf-company-name" class="text-xl font-extrabold uppercase tracking-tight text-slate-900">MI EMPRESA S.A.C.</h2>
+                                <p id="pdf-company-ruc" class="text-xs text-slate-600 mt-0.5">RUC / ID: 20123456789</p>
+                                <p id="pdf-company-address" class="text-xs text-slate-600">Dirección: Av. Principal 123, Ciudad</p>
+                                </div>
+                            </div>
+                            <div class="border-2 border-slate-800 px-4 py-2.5 text-center rounded-lg bg-slate-50">
+                                <span class="text-[10px] font-bold uppercase tracking-widest text-slate-500 block">Boleta de Pago</span>
+                                <span id="pdf-receipt-number" class="text-lg font-extrabold text-slate-900">N° 0001</span>
+                            </div>
+                        </div>
+
+                        <!-- Datos del Trabajador y Periodo -->
+                        <div class="grid grid-cols-2 gap-4 my-5 p-4 bg-slate-50 border border-slate-300 rounded-lg text-xs">
+                            <div class="space-y-1.5">
+                                <p><span class="font-bold text-slate-600 uppercase">Trabajador:</span> <span id="pdf-emp-name" class="font-bold text-slate-900 text-sm"></span></p>
+                                <p><span class="font-bold text-slate-600 uppercase">Documento ID:</span> <span id="pdf-emp-doc"></span></p>
+                                <p><span class="font-bold text-slate-600 uppercase">Cargo / Servicio:</span> <span id="pdf-emp-role"></span></p>
+                            </div>
+                            <div class="space-y-1.5 text-right">
+                                <p><span class="font-bold text-slate-600 uppercase">Fecha de Pago:</span> <span id="pdf-pay-date" class="font-semibold"></span></p>
+                                <p><span class="font-bold text-slate-600 uppercase">Periodo Liquidado:</span> <span id="pdf-period" class="font-semibold"></span></p>
+                                <p><span class="font-bold text-slate-600 uppercase">Jornada Base:</span> <span>8.00 hrs/día</span></p>
+                            </div>
+                        </div>
+
+                        <!-- Resumen de Conceptos (Horas, Servicio Brindado y Cantidad Pagada) -->
+                        <div class="mb-5">
+                            <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-700 mb-2">1. Resumen de Servicios y Liquidación</h4>
+                            <table class="w-full border-collapse border border-slate-300 text-xs">
+                                <thead>
+                                    <tr class="bg-slate-800 text-white">
+                                        <th class="border border-slate-700 py-2 px-3 text-left">Concepto / Tipo de Servicio Brindado</th>
+                                        <th class="border border-slate-700 py-2 px-3 text-center">Horas</th>
+                                        <th class="border border-slate-700 py-2 px-3 text-right">Importe</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td class="border border-slate-300 py-2 px-3">
+                                            <strong>Horas Regulares Trabajadas</strong> (Jornada base 8h)
+                                            <div id="pdf-services-summary" class="text-[11px] text-slate-600 mt-0.5"></div>
+                                        </td>
+                                        <td id="pdf-summary-reg-hrs" class="border border-slate-300 py-2 px-3 text-center font-semibold">0.00 hrs</td>
+                                        <td id="pdf-summary-reg-pay" class="border border-slate-300 py-2 px-3 text-right font-semibold">S/ 0.00</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="border border-slate-300 py-2 px-3">
+                                            <strong>Horas Extras Trabajadas</strong> (Excedente sobre 8h diarias)
+                                        </td>
+                                        <td id="pdf-summary-ot-hrs" class="border border-slate-300 py-2 px-3 text-center font-semibold">0.00 hrs</td>
+                                        <td id="pdf-summary-ot-pay" class="border border-slate-300 py-2 px-3 text-right font-semibold">S/ 0.00</td>
+                                    </tr>
+                                </tbody>
+                                <tfoot>
+                                    <tr class="bg-slate-100 font-extrabold text-sm">
+                                        <td class="border border-slate-300 py-2.5 px-3 text-right">TOTAL HORAS Y CANTIDAD PAGADA:</td>
+                                        <td id="pdf-summary-total-hrs" class="border border-slate-300 py-2.5 px-3 text-center text-blue-800">0.00 hrs</td>
+                                        <td id="pdf-summary-total-pay" class="border border-slate-300 py-2.5 px-3 text-right text-emerald-700">S/ 0.00</td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+
+                        <!-- Detalle Diario de Asistencia -->
+                        <div>
+                            <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-700 mb-2">2. Detalle Diario de Asistencia</h4>
+                            <table class="w-full border-collapse border border-slate-300 text-[11px]">
+                                <thead>
+                                    <tr class="bg-slate-100 text-slate-700 font-bold">
+                                        <th class="border border-slate-300 py-1.5 px-2 text-left">Fecha</th>
+                                        <th class="border border-slate-300 py-1.5 px-2 text-center">Horario</th>
+                                        <th class="border border-slate-300 py-1.5 px-2 text-left">Descripción del Servicio</th>
+                                        <th class="border border-slate-300 py-1.5 px-2 text-right">H. Norm</th>
+                                        <th class="border border-slate-300 py-1.5 px-2 text-right">H. Extra</th>
+                                        <th class="border border-slate-300 py-1.5 px-2 text-right">Subtotal</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="pdf-daily-rows">
+                                </tbody>
+                            </table>
+                        </div>
+                        <p class="text-[11px] text-slate-600 mt-8 text-justify">Declaro haber recibido a mi entera satisfacción el importe total indicado en la presente boleta de pago por los servicios prestados y las horas detalladas en el periodo señalado.</p>
+                    </div>
+        </div>
+    </div>
+
+    <!-- =========================================================================
+         MODAL 4: CONFIGURACIÓN DE EMPRESA Y MONEDA
+         ========================================================================= -->
+    <div id="company-modal" role="dialog" aria-modal="true" aria-label="Configuración de empresa" class="fixed inset-0 bg-slate-900/75 z-[110] hidden flex items-center justify-center p-3 sm:p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-y-auto" style="max-height:calc(100dvh - 35px);overscroll-behavior:contain">
+            <div class="px-6 py-4 bg-slate-900 text-white flex justify-between items-center sticky top-0 z-10">
+                <h3 class="font-bold text-base flex items-center gap-2">
+                    <i data-lucide="building-2" class="w-5 h-5 text-blue-400"></i>
+                    <span>Datos del Empleador (Para Boletas PDF)</span>
+                </h3>
+                <button onclick="closeCompanySettingsModal()" class="text-slate-400 hover:text-white">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <form id="company-form" class="p-6 space-y-4">
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Nombre o Razón Social</label>
+                    <input type="text" id="cfg-company-name" required class="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-600 mb-1">RUC / Identificación Fiscal</label>
+                    <input type="text" id="cfg-company-ruc" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Dirección</label>
+                    <input type="text" id="cfg-company-address" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm">
+                </div>
+                <div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 space-y-3">
+                    <div class="flex items-center gap-3">
+                        <img id="cfg-logo-preview" class="hidden w-16 h-16 object-contain rounded-lg bg-white border border-slate-200 p-1" alt="Logo de la empresa">
+                        <div><p class="text-sm font-bold text-slate-800">Logo de la empresa</p><p class="text-xs text-slate-500">Se mostrará en las boletas PDF.</p></div>
+                    </div>
+                    <input type="file" id="cfg-company-logo" accept="image/png,image/jpeg,image/webp" onchange="previewCompanyLogo(event)" class="block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-blue-100 file:px-3 file:py-2 file:font-semibold file:text-blue-700">
+                    <button type="button" onclick="removeCompanyLogo()" class="text-xs font-semibold text-rose-600">Quitar logo</button>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Símbolo de Moneda</label>
+                    <select id="cfg-currency" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm font-semibold">
+                        <option value="S/">S/ (Soles - Perú)</option>
+                        <option value="$">$ (Dólares / Pesos)</option>
+                        <option value="€">€ (Euros)</option>
+                        <option value="MX$">MX$ (Pesos Mexicanos)</option>
+                        <option value="COP$">COP$ (Pesos Colombianos)</option>
+                    </select>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeCompanySettingsModal()" class="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-xl">Cancelar</button>
+                    <button type="submit" class="px-5 py-2 text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-xl">Guardar Datos</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal de Confirmación Genérico (Sin alert/confirm nativo) -->
+    <div id="confirm-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 space-y-4">
+            <h3 id="confirm-title" class="text-lg font-bold text-slate-900">Confirmar Acción</h3>
+            <p id="confirm-desc" class="text-sm text-slate-600">¿Estás seguro?</p>
+            <div class="flex justify-end gap-2 pt-2">
+                <button onclick="closeConfirmModal()" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl">Cancelar</button>
+                <button id="confirm-action-btn" class="px-4 py-2 text-sm font-semibold bg-rose-600 hover:bg-rose-700 text-white rounded-xl">Confirmar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notificaciones Toast -->
+    <div id="toast-container" class="fixed bottom-20 md:bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <script>
+        // =========================================================================
+        // CONFIGURACIÓN PWA: ICONOS DINÁMICOS, MANIFEST BLOB Y SERVICE WORKER
+        // =========================================================================
+        let deferredInstallPrompt = null;
+
+        function generateAppIconDataURL(size) {
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+
+            // Fondo redondeado azul oscuro corporativo (#0f172a)
+            const radius = size * 0.22;
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.moveTo(radius, 0);
+            ctx.lineTo(size - radius, 0);
+            ctx.quadraticCurveTo(size, 0, size, radius);
+            ctx.lineTo(size, size - radius);
+            ctx.quadraticCurveTo(size, size, size - radius, size);
+            ctx.lineTo(radius, size);
+            ctx.quadraticCurveTo(0, size, 0, size - radius);
+            ctx.lineTo(0, radius);
+            ctx.quadraticCurveTo(0, 0, radius, 0);
+            ctx.closePath();
+            ctx.fill();
+
+            // Círculo esmeralda interior (#10b981)
+            ctx.fillStyle = '#10b981';
+            ctx.beginPath();
+            ctx.arc(size * 0.5, size * 0.45, size * 0.27, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Manecillas de reloj en blanco
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = Math.max(3, size * 0.045);
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(size * 0.5, size * 0.45);
+            ctx.lineTo(size * 0.5, size * 0.28);
+            ctx.moveTo(size * 0.5, size * 0.45);
+            ctx.lineTo(size * 0.63, size * 0.45);
+            ctx.stroke();
+
+            // Etiqueta inferior "8H"
+            ctx.fillStyle = '#ffffff';
+            ctx.font = `800 ${Math.round(size * 0.16)}px Inter, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('8H PRO', size * 0.5, size * 0.83);
+
+            return canvas.toDataURL('image/png');
+        }
+
+        function initPWAFeatures() {
+            try {
+                const icon192 = generateAppIconDataURL(192);
+                const icon512 = generateAppIconDataURL(512);
+
+                // Asignar Apple Touch Icon, Favicon y Vista Previa
+                const appleIconEl = document.getElementById('pwa-apple-touch-icon');
+                const favIconEl = document.getElementById('pwa-favicon');
+                const previewIconEl = document.getElementById('install-preview-icon');
+                if (appleIconEl) appleIconEl.href = icon192;
+                if (favIconEl) favIconEl.href = icon192;
+                if (previewIconEl) previewIconEl.src = icon192;
+
+                // Manifest y Service Worker estáticos: necesarios para instalación PWA fiable.
+                const manifestLink = document.getElementById('pwa-manifest');
+                if (manifestLink) manifestLink.href = new URL('./manifest.webmanifest', window.location.href).href;
+                if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+                    navigator.serviceWorker.register('./sw.js').catch(err => console.warn('Service Worker:', err));
+                }
+
+            } catch (err) {
+                console.warn('Inicialización PWA:', err);
+            }
+
+            // Capturar evento nativo de instalación en Chrome / Android / Edge
+            window.addEventListener('beforeinstallprompt', (e) => {
+                e.preventDefault();
+                deferredInstallPrompt = e;
+
+                const banner = document.getElementById('pwa-install-banner');
+                const nativeBox = document.getElementById('native-install-box');
+                if (banner) banner.classList.remove('hidden');
+                if (nativeBox) nativeBox.classList.remove('hidden');
+            });
+
+            window.addEventListener('appinstalled', () => {
+                deferredInstallPrompt = null;
+                const banner = document.getElementById('pwa-install-banner');
+                const nativeBox = document.getElementById('native-install-box');
+                if (banner) banner.classList.add('hidden');
+                if (nativeBox) nativeBox.classList.add('hidden');
+                showToast('¡App instalada en tu pantalla de inicio!', 'success');
+            });
+
+            // Mostrar banner informativo en dispositivos móviles si aún no está en modo standalone
+            const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+            const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+            if (isMobile && !isStandalone && !sessionStorage.getItem('pwa_banner_dismissed')) {
+                const banner = document.getElementById('pwa-install-banner');
+                if (banner) banner.classList.remove('hidden');
+            }
+        }
+
+        async function triggerPWAInstall() {
+            if (deferredInstallPrompt) {
+                deferredInstallPrompt.prompt();
+                const { outcome } = await deferredInstallPrompt.userChoice;
+                if (outcome === 'accepted') {
+                    deferredInstallPrompt = null;
+                    closeInstallGuideModal();
+                }
+            } else {
+                openInstallGuideModal();
+            }
+        }
+
+        function dismissInstallBanner() {
+            const banner = document.getElementById('pwa-install-banner');
+            if (banner) banner.classList.add('hidden');
+            sessionStorage.setItem('pwa_banner_dismissed', '1');
+        }
+
+        function openInstallGuideModal() {
+            document.getElementById('install-guide-modal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeInstallGuideModal() {
+            document.getElementById('install-guide-modal').classList.add('hidden');
+        }
+
+        function downloadStandaloneHTML() {
+            try {
+                const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+                const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'Control_Personal_Asistencia.html';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                showToast('Archivo HTML descargado en tu dispositivo', 'success');
+            } catch (e) {
+                showToast('No se pudo descargar el archivo HTML', 'error');
+            }
+        }
+
+        // =========================================================================
+        // ESTADO DE LA APLICACIÓN Y ALMACENAMIENTO LOCAL
+        // =========================================================================
+        const STORAGE_KEY = 'nomina_jornada8h_data_v2';
+
+        let appState = {
+            company: {
+                name: 'SERVICIOS GENERALES Y PROYECTOS S.A.C.',
+                ruc: '20601234567',
+                address: 'Jr. Comercio 450, Moyobamba',
+                currency: 'S/',
+                logo: ''
+            },
+            employees: [],
+            attendance: [],
+            receipts: [],
+            receiptCounter: 1
+        };
+
+        let selectedEmployeeId = null;
+        let currentPaySlipDraft = null; // Datos preparados de la boleta actual
+        let viewingExistingReceipt = false;
+
+        // =========================================================================
+        // INICIALIZACIÓN
+        // =========================================================================
+        document.addEventListener('DOMContentLoaded', () => {
+            initPWAFeatures();
+            loadState();
+            updateCurrencyLabels();
+            renderEmployeesDirectory();
+            setupForms();
+            lucide.createIcons();
+        });
+
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    appState = { ...appState, ...parsed, company: { ...appState.company, ...(parsed.company || {}) } };
+                    // Migración: registros pendientes creados con porcentajes pasan al valor hora normal.
+                    let migrated = false;
+                    appState.attendance = (appState.attendance || []).map(record => {
+                        if (record.paid || record.overtimeRate !== undefined) return record;
+                        const employee = appState.employees.find(emp => emp.id === record.employeeId);
+                        if (!employee) return record;
+                        const daily = Number(record.dailyRate8h || employee.dailyRate8h || 0);
+                        const rate = employee.overtimeSameAsNormal === false ? Number(employee.overtimeRateSoles || 0) : daily / 8;
+                        const calc = calculateShiftPay(record.timeIn, record.timeOut, daily, rate);
+                        migrated = true;
+                        return { ...record, overtimeRate: rate, ...calc };
+                    });
+                    if (migrated) localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+                }
+            } catch (e) {
+                console.error('Error cargando datos:', e);
+            }
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+            } catch (e) {
+                console.error('Error guardando datos:', e);
+                showToast('Error al guardar en el navegador', 'error');
+            }
+        }
+
+        function updateCurrencyLabels() {
+            document.querySelectorAll('.currency-label').forEach(el => {
+                el.textContent = appState.company.currency;
+            });
+        }
+
+        function getTodayStr() {
+            const d = new Date();
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+
+        function formatDisplayDate(dateStr) {
+            if (!dateStr) return '';
+            const [y, m, d] = dateStr.split('-');
+            const dt = new Date(y, m - 1, d);
+            const days = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+            return `${days[dt.getDay()]} ${d}/${m}/${y}`;
+        }
+
+        // =========================================================================
+        // LÓGICA DE CÁLCULO: JORNADA DE 8 HORAS + HORAS EXTRAS
+        // =========================================================================
+        function calculateShiftPay(timeIn, timeOut, dailyRate8h, overtimeRateOverride) {
+            if (!timeIn || !timeOut) {
+                return {
+                    totalHours: 0,
+                    formattedHM: '0h 00m',
+                    regularHours: 0,
+                    overtimeHours: 0,
+                    hourlyRate: 0,
+                    overtimeRate: 0,
+                    regularPay: 0,
+                    overtimePay: 0,
+                    totalPay: 0,
+                    isOvernight: false
+                };
+            }
+
+            const [inH, inM] = timeIn.split(':').map(Number);
+            const [outH, outM] = timeOut.split(':').map(Number);
+
+            const startMins = inH * 60 + inM;
+            let endMins = outH * 60 + outM;
+            let isOvernight = false;
+
+            if (endMins < startMins) {
+                endMins += 24 * 60;
+                isOvernight = true;
+            }
+
+            const diffMins = endMins - startMins;
+            const totalHours = Number((diffMins / 60).toFixed(2));
+            const h = Math.floor(diffMins / 60);
+            const m = diffMins % 60;
+            const formattedHM = `${h}h ${String(m).padStart(2, '0')}m`;
+
+            // Tarifa hora base = Pago jornada 8h / 8
+            const hourlyRate = Number((dailyRate8h / 8).toFixed(4));
+            const overtimeRate = Number((overtimeRateOverride === undefined || overtimeRateOverride === null ? hourlyRate : Number(overtimeRateOverride)).toFixed(4));
+
+            // Desglose: hasta 8 horas son normales; más de 8 horas son extras
+            const regularHours = Math.min(8, totalHours);
+            const overtimeHours = Math.max(0, Number((totalHours - 8).toFixed(2)));
+
+            const regularPay = Number((regularHours * hourlyRate).toFixed(2));
+            const overtimePay = Number((overtimeHours * overtimeRate).toFixed(2));
+            const totalPay = Number((regularPay + overtimePay).toFixed(2));
+
+            return {
+                totalHours,
+                formattedHM,
+                regularHours,
+                overtimeHours,
+                hourlyRate,
+                overtimeRate,
+                regularPay,
+                overtimePay,
+                totalPay,
+                isOvernight
+            };
+        }
+
+        // =========================================================================
+        // NAVEGACIÓN ENTRE VISTAS
+        // =========================================================================
+        function navigateTo(view) {
+            document.getElementById('view-employees').classList.add('hidden');
+            document.getElementById('view-employee-detail').classList.add('hidden');
+            document.getElementById('view-receipts').classList.add('hidden');
+
+            const navEmp = document.getElementById('nav-employees-btn');
+            const navRec = document.getElementById('nav-receipts-btn');
+            const mobEmp = document.getElementById('mobile-nav-employees');
+            const mobRec = document.getElementById('mobile-nav-receipts');
+
+            navEmp.className = 'hidden md:flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition';
+            navRec.className = 'hidden md:flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition';
+
+            if (mobEmp) mobEmp.className = 'flex flex-col items-center justify-center gap-1 text-slate-400 font-semibold text-[11px] active:bg-slate-800 transition';
+            if (mobRec) mobRec.className = 'flex flex-col items-center justify-center gap-1 text-slate-400 font-semibold text-[11px] active:bg-slate-800 transition';
+
+            if (view === 'employees') {
+                document.getElementById('view-employees').classList.remove('hidden');
+                navEmp.className = 'hidden md:flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white shadow-sm transition';
+                if (mobEmp) mobEmp.className = 'flex flex-col items-center justify-center gap-1 text-blue-400 font-bold text-[11px] active:bg-slate-800 transition';
+                renderEmployeesDirectory();
+            } else if (view === 'detail') {
+                document.getElementById('view-employee-detail').classList.remove('hidden');
+                if (mobEmp) mobEmp.className = 'flex flex-col items-center justify-center gap-1 text-blue-400 font-bold text-[11px] active:bg-slate-800 transition';
+                renderEmployeeDetail();
+            } else if (view === 'receipts') {
+                document.getElementById('view-receipts').classList.remove('hidden');
+                navRec.className = 'hidden md:flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white shadow-sm transition';
+                if (mobRec) mobRec.className = 'flex flex-col items-center justify-center gap-1 text-amber-400 font-bold text-[11px] active:bg-slate-800 transition';
+                renderIssuedReceiptsList();
+            }
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            lucide.createIcons();
+        }
+
+        function openEmployeeDetail(empId) {
+            selectedEmployeeId = empId;
+            document.getElementById('detail-filter-status').value = 'pending';
+            document.getElementById('detail-filter-from').value = '';
+            document.getElementById('detail-filter-to').value = '';
+            navigateTo('detail');
+        }
+
+        // =========================================================================
+        // RENDERIZADO: DIRECTORIO DE EMPLEADOS
+        // =========================================================================
+        function renderEmployeesDirectory() {
+            const cur = appState.company.currency;
+            const search = (document.getElementById('search-employee-input')?.value || '').toLowerCase().trim();
+
+            // Calcular KPIs globales de registros pendientes
+            const pendingAll = appState.attendance.filter(a => !a.paid);
+            const totalPendingHours = pendingAll.reduce((sum, a) => sum + a.totalHours, 0);
+            const totalPendingPay = pendingAll.reduce((sum, a) => sum + a.totalPay, 0);
+
+            document.getElementById('global-emp-count').textContent = appState.employees.length;
+            document.getElementById('global-pending-hours').textContent = `${totalPendingHours.toFixed(2)} hrs`;
+            document.getElementById('global-pending-pay').textContent = `${cur} ${totalPendingPay.toFixed(2)}`;
+
+            const grid = document.getElementById('employees-grid');
+            const emptyState = document.getElementById('empty-employees-state');
+
+            if (appState.employees.length === 0) {
+                grid.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                lucide.createIcons();
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+
+            const filteredEmps = appState.employees.filter(emp =>
+                emp.name.toLowerCase().includes(search) ||
+                (emp.doc && emp.doc.toLowerCase().includes(search)) ||
+                emp.role.toLowerCase().includes(search)
+            );
+
+            grid.innerHTML = filteredEmps.map(emp => {
+                const empPending = appState.attendance.filter(a => a.employeeId === emp.id && !a.paid);
+                const pendingHours = empPending.reduce((s, a) => s + a.totalHours, 0);
+                const pendingAmount = empPending.reduce((s, a) => s + a.totalPay, 0);
+                const hourRate = emp.dailyRate8h / 8;
+
+                return `
+                    <div onclick="openEmployeeDetail('${emp.id}')"
+                        class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:shadow-md hover:border-blue-400 transition cursor-pointer flex flex-col justify-between group">
+                        <div>
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="flex items-center gap-3">
+                                    <div class="w-12 h-12 rounded-2xl bg-slate-900 group-hover:bg-blue-600 text-white font-extrabold text-lg flex items-center justify-center transition shrink-0">
+                                        ${escapeHTML(emp.name.charAt(0).toUpperCase())}
+                                    </div>
+                                    <div>
+                                        <h3 class="font-bold text-slate-900 text-base group-hover:text-blue-700 transition">${escapeHTML(emp.name)}</h3>
+                                        <p class="text-xs text-slate-500 font-medium">${escapeHTML(emp.role)}</p>
+                                        ${emp.doc ? `<span class="text-[11px] text-slate-400">ID/DNI: ${escapeHTML(emp.doc)}</span>` : ''}
+                                    </div>
+                                </div>
+                                <button onclick="event.stopPropagation(); promptDeleteEmployee('${emp.id}')"
+                                    class="p-1.5 text-slate-300 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition" title="Eliminar empleado (requiere todas las jornadas pagadas)">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+
+                            <div class="mt-4 pt-3 border-t border-slate-100 grid grid-cols-2 gap-2 text-xs">
+                                <div class="bg-slate-50 p-2.5 rounded-xl">
+                                    <span class="text-slate-400 block text-[11px]">Jornada 8h</span>
+                                    <strong class="text-slate-800">${cur} ${emp.dailyRate8h.toFixed(2)}</strong>
+                                    <span class="text-[10px] text-slate-400 block">(${cur} ${hourRate.toFixed(2)}/h)</span>
+                                </div>
+                                <div class="bg-slate-50 p-2.5 rounded-xl">
+                                    <span class="text-slate-400 block text-[11px]">Por Liquidar</span>
+                                    <strong class="text-indigo-600">${empPending.length} ${empPending.length === 1 ? 'día' : 'días'}</strong>
+                                    <span class="text-[10px] text-slate-500 block">${pendingHours.toFixed(2)} hrs acumuladas</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
+                            <div>
+                                <span class="text-[11px] uppercase font-semibold text-slate-400 block">Saldo a Pagar</span>
+                                <span class="text-lg font-extrabold ${pendingAmount > 0 ? 'text-emerald-600' : 'text-slate-400'}">
+                                    ${cur} ${pendingAmount.toFixed(2)}
+                                </span>
+                            </div>
+                            <span class="inline-flex items-center gap-1 text-xs font-bold text-blue-600 group-hover:translate-x-1 transition">
+                                Ver Historial
+                                <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                            </span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        // =========================================================================
+        // RENDERIZADO: PERFIL E HISTORIAL DEL EMPLEADO SELECCIONADO
+        // =========================================================================
+        function renderEmployeeDetail() {
+            const emp = appState.employees.find(e => e.id === selectedEmployeeId);
+            if (!emp) {
+                navigateTo('employees');
+                return;
+            }
+
+            const cur = appState.company.currency;
+            const hourRate = emp.dailyRate8h / 8;
+
+            document.getElementById('detail-emp-name').textContent = emp.name;
+            document.getElementById('detail-emp-doc').textContent = emp.doc ? `DNI/ID: ${emp.doc}` : 'Sin DNI';
+            document.getElementById('detail-emp-role').textContent =
+                `${emp.role} • Jornada 8h: ${cur} ${emp.dailyRate8h.toFixed(2)} (${cur} ${hourRate.toFixed(2)}/h) • Hora extra: ${cur} ${(emp.overtimeSameAsNormal === false ? Number(emp.overtimeRateSoles || 0) : hourRate).toFixed(2)}`;
+
+            // Aplicar filtros
+            const statusFilter = document.getElementById('detail-filter-status').value;
+            const dateFrom = document.getElementById('detail-filter-from').value;
+            const dateTo = document.getElementById('detail-filter-to').value;
+
+            const filteredRecords = appState.attendance
+                .filter(a => a.employeeId === emp.id)
+                .filter(a => {
+                    if (statusFilter === 'pending' && a.paid) return false;
+                    if (statusFilter === 'paid' && !a.paid) return false;
+                    if (dateFrom && a.date < dateFrom) return false;
+                    if (dateTo && a.date > dateTo) return false;
+                    return true;
+                })
+                .sort((a, b) => a.date.localeCompare(b.date) || a.timeIn.localeCompare(b.timeIn));
+
+            document.getElementById('detail-records-count').textContent = `${filteredRecords.length} registros mostrados`;
+
+            const tbody = document.getElementById('detail-attendance-list');
+            const emptyState = document.getElementById('detail-empty-state');
+
+            if (filteredRecords.length === 0) {
+                tbody.innerHTML = '';
+                emptyState.classList.remove('hidden');
+            } else {
+                emptyState.classList.add('hidden');
+                tbody.innerHTML = filteredRecords.map(rec => `
+                    <tr class="hover:bg-slate-50/90 transition ${rec.paid ? 'bg-slate-50/50 text-slate-500' : ''}">
+                        <td class="py-3.5 px-4 whitespace-nowrap font-semibold text-slate-800">
+                            ${formatDisplayDate(rec.date)}
+                        </td>
+                        <td class="py-3.5 px-4 whitespace-nowrap">
+                            <span class="bg-slate-100 text-slate-700 px-2 py-0.5 rounded text-xs font-medium">${rec.timeIn}</span>
+                            <span class="text-slate-400 mx-1">→</span>
+                            <span class="bg-slate-100 text-slate-700 px-2 py-0.5 rounded text-xs font-medium">${rec.timeOut}</span>
+                            <span class="block text-[11px] text-slate-400 mt-0.5">Total: ${rec.totalHours.toFixed(2)}h (${rec.formattedHM})</span>
+                        </td>
+                        <td class="py-3.5 px-4 text-slate-700 max-w-xs">
+                            ${escapeHTML(rec.serviceDesc)}
+                        </td>
+                        <td class="py-3.5 px-4 whitespace-nowrap text-right">
+                            <span class="font-semibold text-blue-600">${rec.regularHours.toFixed(2)}h</span>
+                            <span class="block text-[11px] text-slate-400">${cur} ${rec.regularPay.toFixed(2)}</span>
+                        </td>
+                        <td class="py-3.5 px-4 whitespace-nowrap text-right">
+                            ${rec.overtimeHours > 0
+                                ? `<span class="font-bold text-amber-600">+${rec.overtimeHours.toFixed(2)}h</span>
+                                   <span class="block text-[11px] text-amber-600/80">${cur} ${rec.overtimePay.toFixed(2)}</span>`
+                                : `<span class="text-slate-300">0.00h</span>`
+                            }
+                        </td>
+                        <td class="py-3.5 px-4 whitespace-nowrap text-right font-extrabold text-emerald-600">
+                            ${cur} ${rec.totalPay.toFixed(2)}
+                        </td>
+                        <td class="py-3.5 px-4 whitespace-nowrap text-center">
+                            ${rec.paid
+                                ? `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">
+                                     Pagado (${rec.receiptNumber || ''})
+                                   </span>`
+                                : `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">
+                                     Pendiente
+                                   </span>`
+                            }
+                        </td>
+                        <td class="py-3.5 px-4 whitespace-nowrap text-center">
+                            <div class="flex items-center justify-center gap-1">
+                                ${!rec.paid ? `
+                                    <button onclick="openEditAttendanceModal('${rec.id}')" class="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg" title="Editar">
+                                        <i data-lucide="pencil" class="w-4 h-4"></i>
+                                    </button>
+                                ` : ''}
+                                <button onclick="promptDeleteAttendance('${rec.id}')" class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg" title="Eliminar">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                `).join('');
+            }
+
+            // Totales al final de la lista
+            const totalRegHrs = filteredRecords.reduce((s, r) => s + r.regularHours, 0);
+            const totalOtHrs = filteredRecords.reduce((s, r) => s + r.overtimeHours, 0);
+            const totalAmount = filteredRecords.reduce((s, r) => s + r.totalPay, 0);
+
+            document.getElementById('summary-days-count').textContent = `${filteredRecords.length} ${filteredRecords.length === 1 ? 'día' : 'días'}`;
+            document.getElementById('summary-regular-hours').textContent = `${totalRegHrs.toFixed(2)} hrs`;
+            document.getElementById('summary-overtime-hours').textContent = `${totalOtHrs.toFixed(2)} hrs`;
+            document.getElementById('summary-total-amount').textContent = `${cur} ${totalAmount.toFixed(2)}`;
+
+            // Habilitar botón de boleta solo si hay registros pendientes en la vista actual
+            const unpaidInView = filteredRecords.filter(r => !r.paid);
+            const btnEmit = document.getElementById('btn-emit-payslip');
+            if (unpaidInView.length === 0) {
+                btnEmit.disabled = true;
+                btnEmit.classList.add('opacity-50', 'cursor-not-allowed');
+            } else {
+                btnEmit.disabled = false;
+                btnEmit.classList.remove('opacity-50', 'cursor-not-allowed');
+            }
+
+            lucide.createIcons();
+        }
+
+        function setDetailWeekFilter() {
+            const now = new Date();
+            const day = now.getDay();
+            const diffMonday = day === 0 ? -6 : 1 - day;
+            const monday = new Date(now);
+            monday.setDate(now.getDate() + diffMonday);
+            const sunday = new Date(monday);
+            sunday.setDate(monday.getDate() + 6);
+
+            const fmt = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            document.getElementById('detail-filter-from').value = fmt(monday);
+            document.getElementById('detail-filter-to').value = fmt(sunday);
+            renderEmployeeDetail();
+        }
+
+        function clearDetailFilters() {
+            document.getElementById('detail-filter-from').value = '';
+            document.getElementById('detail-filter-to').value = '';
+            renderEmployeeDetail();
+        }
+
+        // =========================================================================
+        // MODALES: EMPLEADOS Y ASISTENCIA
+        // =========================================================================
+        function setupForms() {
+            // Formulario Empleado
+            document.getElementById('employee-form').addEventListener('submit', e => {
+                e.preventDefault();
+                const editId = document.getElementById('emp-edit-id').value;
+                const name = document.getElementById('emp-name').value.trim();
+                const doc = document.getElementById('emp-doc').value.trim();
+                const role = document.getElementById('emp-role').value.trim();
+                const dailyRate8h = parseFloat(document.getElementById('emp-daily-rate').value);
+                const overtimeSameAsNormal = document.getElementById('emp-overtime-same').checked;
+                const overtimeRateSoles = overtimeSameAsNormal ? null : (parseFloat(document.getElementById('emp-overtime-rate').value) || 0);
+                const overtimeRate = overtimeSameAsNormal ? Number((dailyRate8h / 8).toFixed(4)) : overtimeRateSoles;
+                if (!overtimeSameAsNormal && !(overtimeRateSoles > 0)) { showToast('Ingresa el importe en soles por hora extra', 'error'); return; }
+
+                if (editId) {
+                    const idx = appState.employees.findIndex(emp => emp.id === editId);
+                    if (idx !== -1) {
+                        appState.employees[idx] = { ...appState.employees[idx], name, doc, role, dailyRate8h, overtimeSameAsNormal, overtimeRateSoles };
+                        showToast('Datos del empleado actualizados', 'success');
+                    }
+                } else {
+                    appState.employees.push({
+                        id: 'emp_' + Date.now(),
+                        name,
+                        doc,
+                        role,
+                        dailyRate8h,
+                        overtimeSameAsNormal,
+                        overtimeRateSoles
+                    });
+                    showToast(`Empleado ${name} registrado`, 'success');
+                }
+
+                saveState();
+                closeEmployeeModal();
+                if (selectedEmployeeId && !document.getElementById('view-employee-detail').classList.contains('hidden')) {
+                    renderEmployeeDetail();
+                } else {
+                    renderEmployeesDirectory();
+                }
+            });
+
+            // Formulario Asistencia
+            document.getElementById('attendance-form').addEventListener('submit', e => {
+                e.preventDefault();
+                const editId = document.getElementById('att-edit-id').value;
+                const employeeId = document.getElementById('att-employee-id').value;
+                const date = document.getElementById('att-date').value;
+                const timeIn = document.getElementById('att-time-in').value;
+                const timeOut = document.getElementById('att-time-out').value;
+                const dailyRate8h = parseFloat(document.getElementById('att-daily-rate').value);
+                const serviceDesc = document.getElementById('att-service-desc').value.trim();
+
+                const emp = appState.employees.find(x => x.id === employeeId);
+                if (!emp) return;
+
+                if (timeIn === timeOut) {
+                    showToast('La hora de salida debe ser distinta a la de ingreso', 'error');
+                    return;
+                }
+
+                const calc = calculateShiftPay(timeIn, timeOut, dailyRate8h, (emp.overtimeSameAsNormal === false ? Number(emp.overtimeRateSoles || 0) : (emp.dailyRate8h / 8)));
+
+                if (editId) {
+                    const idx = appState.attendance.findIndex(a => a.id === editId);
+                    if (idx !== -1) {
+                        appState.attendance[idx] = {
+                            ...appState.attendance[idx],
+                            employeeId,
+                            date,
+                            timeIn,
+                            timeOut,
+                            dailyRate8h,
+                            overtimeRate: (emp.overtimeSameAsNormal === false ? Number(emp.overtimeRateSoles || 0) : (dailyRate8h / 8)),
+                            serviceDesc,
+                            ...calc
+                        };
+                        showToast('Registro de asistencia actualizado', 'success');
+                    }
+                } else {
+                    appState.attendance.push({
+                        id: 'att_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+                        employeeId,
+                        date,
+                        timeIn,
+                        timeOut,
+                        dailyRate8h,
+                        overtimeRate: (emp.overtimeSameAsNormal === false ? Number(emp.overtimeRateSoles || 0) : (dailyRate8h / 8)),
+                        serviceDesc,
+                        ...calc,
+                        paid: false,
+                        receiptNumber: null
+                    });
+                    showToast(`Asistencia guardada para ${emp.name}`, 'success');
+                }
+
+                saveState();
+                closeAttendanceModal();
+
+                if (!document.getElementById('view-employee-detail').classList.contains('hidden')) {
+                    renderEmployeeDetail();
+                } else {
+                    renderEmployeesDirectory();
+                }
+            });
+
+            // Formulario Empresa
+            document.getElementById('company-form').addEventListener('submit', e => {
+                e.preventDefault();
+                appState.company.name = document.getElementById('cfg-company-name').value.trim();
+                appState.company.ruc = document.getElementById('cfg-company-ruc').value.trim();
+                appState.company.address = document.getElementById('cfg-company-address').value.trim();
+                appState.company.currency = document.getElementById('cfg-currency').value;
+                const logoFile = document.getElementById('cfg-company-logo').files[0];
+                if (logoFile && logoFile.size > 2 * 1024 * 1024) { showToast('El logo debe pesar menos de 2 MB', 'error'); return; }
+                if (logoFile && !companyLogoDraft) { showToast('El logo todavía se está cargando. Inténtalo de nuevo.', 'info'); return; }
+                appState.company.logo = companyLogoDraft || '';
+                saveState();
+                updateCurrencyLabels();
+                closeCompanySettingsModal();
+                renderEmployeesDirectory();
+                if (selectedEmployeeId) renderEmployeeDetail();
+                showToast('Configuración guardada', 'success');
+            });
+        }
+
+        function openEmployeeModal(editId = null) {
+            document.getElementById('employee-form').reset();
+            document.getElementById('emp-edit-id').value = '';
+
+            if (editId) {
+                const emp = appState.employees.find(e => e.id === editId);
+                if (emp) {
+                    document.getElementById('emp-modal-title').innerHTML = `<i data-lucide="pencil" class="w-5 h-5 text-amber-400"></i><span>Editar Empleado</span>`;
+                    document.getElementById('emp-edit-id').value = emp.id;
+                    document.getElementById('emp-name').value = emp.name;
+                    document.getElementById('emp-doc').value = emp.doc || '';
+                    document.getElementById('emp-role').value = emp.role;
+                    document.getElementById('emp-daily-rate').value = emp.dailyRate8h;
+                    document.getElementById('emp-overtime-same').checked = emp.overtimeSameAsNormal !== false;
+                    document.getElementById('emp-overtime-rate').value = emp.overtimeRateSoles || '';
+                    toggleCustomOvertimeRate();
+                }
+            } else {
+                document.getElementById('emp-modal-title').innerHTML = `<i data-lucide="user-plus" class="w-5 h-5 text-emerald-400"></i><span>Registrar Nuevo Empleado</span>`;
+                document.getElementById('emp-overtime-same').checked = true;
+                document.getElementById('emp-overtime-rate').value = '';
+                toggleCustomOvertimeRate();
+            }
+
+            updateEmpRatePreview();
+            document.getElementById('employee-modal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeEmployeeModal() {
+            document.getElementById('employee-modal').classList.add('hidden');
+        }
+
+        function toggleCustomOvertimeRate() {
+            const same = document.getElementById('emp-overtime-same').checked;
+            document.getElementById('emp-custom-overtime-wrap').classList.toggle('hidden', same);
+        }
+
+        function updateEmpRatePreview() {
+            const cur = appState.company.currency;
+            const daily = parseFloat(document.getElementById('emp-daily-rate').value) || 0;
+            const hr = daily / 8;
+            const same = document.getElementById('emp-overtime-same').checked;
+            const custom = parseFloat(document.getElementById('emp-overtime-rate').value) || 0;
+            const ot = same ? hr : custom;
+            document.getElementById('emp-preview-hour-rate').textContent = `${cur} ${hr.toFixed(2)}`;
+            document.getElementById('emp-preview-extra-rate').textContent = `${cur} ${ot.toFixed(2)}`;
+        }
+
+        function renderAttEmployeeCards(matches) {
+            const select = document.getElementById('att-employee-id');
+            const target = document.getElementById('att-employee-cards');
+            if (!target) return;
+            if (!matches.length) { target.innerHTML = '<p class="p-3 text-slate-500 text-sm">No se encontraron trabajadores</p>'; return; }
+            target.innerHTML = matches.map(e => {
+                const selected = e.id === select.value;
+                const initials = (e.name || '?').trim().split(/\s+/).slice(0,2).map(x=>x.charAt(0).toUpperCase()).join('');
+                return `<button type="button" role="radio" aria-checked="${selected}" class="att-person ${selected?'selected':''}" data-employee-id="${escapeHTML(String(e.id))}" onclick="chooseAttEmployee(this.dataset.employeeId)"><span class="att-avatar">${escapeHTML(initials)}</span><span style="flex:1;min-width:0"><strong class="block text-slate-900 text-sm truncate">${escapeHTML(e.name)}</strong><small class="block text-slate-500">${escapeHTML(e.role||'Trabajador')} · DNI ${escapeHTML(e.doc||'—')}</small></span><span class="text-emerald-600">${selected?'✓':'›'}</span></button>`;
+            }).join('');
+        }
+        function chooseAttEmployee(id) {
+            const select = document.getElementById('att-employee-id');
+            select.value = id;
+            onAttendanceEmployeeChange();
+            filterAttendanceEmployees();
+        }
+        function filterAttendanceEmployees() {
+            const query = (document.getElementById('att-employee-search')?.value || '').trim().toLocaleLowerCase('es');
+            const select = document.getElementById('att-employee-id');
+            if (!select) return;
+            const current = select.value;
+            const matches = appState.employees.filter(e => `${e.name} ${e.doc || ''} ${e.role || ''}`.toLocaleLowerCase('es').includes(query));
+            select.innerHTML = matches.map(e => `<option value="${escapeHTML(String(e.id))}">${escapeHTML(e.name)}${e.doc ? ' · DNI ' + escapeHTML(e.doc) : ''}</option>`).join('');
+            if (matches.some(e => String(e.id) === String(current))) select.value = current;
+            document.getElementById('att-employee-count').textContent = `${matches.length} trabajador(es) encontrado(s)`;
+            if (matches.length) onAttendanceEmployeeChange();
+            renderAttEmployeeCards(matches);
+        }
+        function syncAttDisplay() {
+            const dt = document.getElementById('att-date').value;
+            const lbl = document.getElementById('att-date-label');
+            if(lbl && dt) { const [y,m,d] = dt.split('-').map(Number);lbl.textContent = new Date(y,m-1,d).toLocaleDateString('es-PE',{day:'numeric',month:'short',year:'numeric'}); }
+            ['in','out'].forEach(k=>{const val=document.getElementById('att-time-'+k).value;const target=document.getElementById('att-time-'+k+'-label');if(target)target.textContent=val||'Elegir hora';});
+        }
+        let attPickerState = null;
+        function openAttPicker(kind) {
+            attPickerState = {kind};
+            document.getElementById('att-custom-picker').classList.remove('hidden');
+            const shade = document.getElementById('att-custom-picker');
+            shade.onclick = ev => { if(ev.target===shade)closeAttPicker(); };
+            renderAttPicker();
+        }
+        function openAttDatePicker(){openAttPicker('date');}
+        function openAttTimePicker(which){openAttPicker(which);}
+        function closeAttPicker(){document.getElementById('att-custom-picker').classList.add('hidden');attPickerState=null;}
+        function renderAttPicker(){
+            const st=attPickerState;if(!st)return;
+            const content=document.getElementById('att-picker-content');
+            if(st.kind==='date'){
+                const raw=st.date||document.getElementById('att-date').value||getTodayStr();const [year,month,day]=raw.split('-').map(Number);st.date=raw;
+                document.getElementById('att-picker-title').textContent='Seleccionar fecha';
+                const first=(new Date(year,month-1,1).getDay()+6)%7; const count=new Date(year,month,0).getDate();
+                let html=`<div class="att-calendar-title"><button type="button" class="att-picker-close" onclick="moveAttMonth(-1)">‹</button><span>${new Date(year,month-1,1).toLocaleDateString('es-PE',{month:'long',year:'numeric'})}</span><button type="button" class="att-picker-close" onclick="moveAttMonth(1)">›</button></div><div class="att-cal-grid">`;
+                ['L','M','M','J','V','S','D'].forEach(t=>html+=`<span class="text-center text-slate-400 text-xs py-2">${t}</span>`);
+                for(let i=0;i<first;i++)html+='<span></span>';
+                for(let n=1;n<=count;n++){const d=`${year}-${String(month).padStart(2,'0')}-${String(n).padStart(2,'0')}`;html+=`<button type="button" class="att-cal-day ${n===day?'active':''}" onclick="selectAttDate('${d}')">${n}</button>`;}
+                content.innerHTML=html+'</div>';
+            } else {
+                document.getElementById('att-picker-title').textContent=st.kind==='in'?'Hora de ingreso':'Hora de salida';
+                const saved=document.getElementById('att-time-'+st.kind).value||'08:00';const parts=saved.split(':').map(Number);
+                if(st.hour==null)st.hour=parts[0];if(st.minute==null)st.minute=parts[1];
+                let html='<p class="text-center text-4xl font-extrabold text-emerald-700 mb-4">'+String(st.hour).padStart(2,'0')+':'+String(st.minute).padStart(2,'0')+'</p><div class="att-wheel-cols">';
+                for(const [key,max] of [['hour',24],['minute',60]]) {html+=`<div><p class="text-xs uppercase tracking-wide text-center text-slate-500 mb-2">${key==='hour'?'Horas':'Minutos'}</p><div class="att-wheel" data-wheel="${key}">`;for(let x=0;x<max;x++)html+=`<button type="button" class="${x===st[key]?'active':''}" onclick="pickAttTime('${key}',${x})">${String(x).padStart(2,'0')}</button>`;html+='</div></div>';}
+                content.innerHTML=html+'</div>';
+                requestAnimationFrame(()=>{['hour','minute'].forEach(k=>{let wheel=content.querySelector(`[data-wheel="${k}"]`);if(wheel)wheel.scrollTop=st[k]*48;});});
+            }
+        }
+        function moveAttMonth(diff){const st=attPickerState;if(!st)return;const [y,m]=st.date.split('-').map(Number);const d=new Date(y,m-1+diff,1);st.date=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-01`;renderAttPicker();}
+        function selectAttDate(date){attPickerState.date=date;renderAttPicker();}
+        function pickAttTime(key,value){attPickerState[key]=value;renderAttPicker();}
+        function confirmAttPicker(){
+            const st=attPickerState;if(!st)return;
+            const input=document.getElementById(st.kind==='date'?'att-date':'att-time-'+st.kind);
+            input.value=st.kind==='date'?st.date:`${String(st.hour).padStart(2,'0')}:${String(st.minute).padStart(2,'0')}`;
+            input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));
+            syncAttDisplay();closeAttPicker();updateAttendanceCalculationPreview();
+        }
+
+        function openQuickAttendanceModal(preselectEmpId = null) {
+            if (appState.employees.length === 0) {
+                showToast('Primero registra al menos un empleado', 'error');
+                openEmployeeModal();
+                return;
+            }
+
+            document.getElementById('attendance-form').reset();
+            document.getElementById('att-edit-id').value = '';
+            document.getElementById('att-modal-title').innerHTML = `<i data-lucide="clock" class="w-5 h-5 text-emerald-400"></i><span>Registrar Asistencia Diaria</span>`;
+
+            const select = document.getElementById('att-employee-id');
+            select.innerHTML = appState.employees.map(e => `<option value="${e.id}">${escapeHTML(e.name)}${e.doc ? ' · DNI ' + escapeHTML(e.doc) : ''} (${escapeHTML(e.role)})</option>`).join('');
+            document.getElementById('att-employee-search').value = '';
+            filterAttendanceEmployees();
+
+            if (preselectEmpId) {
+                select.value = preselectEmpId;
+            }
+
+            document.getElementById('att-date').value = getTodayStr();
+            document.getElementById('att-time-in').value = '08:00';
+            document.getElementById('att-time-out').value = '17:00';
+
+            onAttendanceEmployeeChange();
+            syncAttDisplay();
+            filterAttendanceEmployees();
+            document.getElementById('attendance-modal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function openEditAttendanceModal(attId) {
+            const rec = appState.attendance.find(a => a.id === attId);
+            if (!rec) return;
+
+            document.getElementById('att-edit-id').value = rec.id;
+            document.getElementById('att-modal-title').innerHTML = `<i data-lucide="pencil" class="w-5 h-5 text-amber-400"></i><span>Editar Registro de Asistencia</span>`;
+
+            const select = document.getElementById('att-employee-id');
+            select.innerHTML = appState.employees.map(e => `<option value="${e.id}">${escapeHTML(e.name)}${e.doc ? ' · DNI ' + escapeHTML(e.doc) : ''}</option>`).join('');
+            document.getElementById('att-employee-search').value = '';
+            filterAttendanceEmployees();
+            select.value = rec.employeeId;
+
+            document.getElementById('att-date').value = rec.date;
+            document.getElementById('att-daily-rate').value = rec.dailyRate8h;
+            document.getElementById('att-time-in').value = rec.timeIn;
+            document.getElementById('att-time-out').value = rec.timeOut;
+            document.getElementById('att-service-desc').value = rec.serviceDesc;
+
+            updateAttendanceCalculationPreview();
+            syncAttDisplay();
+            filterAttendanceEmployees();
+            document.getElementById('attendance-modal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeAttendanceModal() {
+            document.getElementById('attendance-modal').classList.add('hidden');
+        }
+
+        function onAttendanceEmployeeChange() {
+            const empId = document.getElementById('att-employee-id').value;
+            const emp = appState.employees.find(e => e.id === empId);
+            if (emp) {
+                document.getElementById('att-daily-rate').value = emp.dailyRate8h;
+                if (!document.getElementById('att-service-desc').value) {
+                    document.getElementById('att-service-desc').value = emp.role;
+                }
+            }
+            updateAttendanceCalculationPreview();
+        }
+
+        function updateAttendanceCalculationPreview() {
+            const cur = appState.company.currency;
+            const empId = document.getElementById('att-employee-id').value;
+            const emp = appState.employees.find(e => e.id === empId);
+            
+
+            const timeIn = document.getElementById('att-time-in').value;
+            const timeOut = document.getElementById('att-time-out').value;
+            const dailyRate = parseFloat(document.getElementById('att-daily-rate').value) || 0;
+
+            const c = calculateShiftPay(timeIn, timeOut, dailyRate, emp ? (emp.overtimeSameAsNormal === false ? Number(emp.overtimeRateSoles || 0) : (dailyRate / 8)) : (dailyRate / 8));
+
+            document.getElementById('calc-total-hours').textContent = `${c.totalHours.toFixed(2)} hrs (${c.formattedHM})`;
+            document.getElementById('calc-reg-detail').textContent = `${c.regularHours.toFixed(2)}h × ${cur} ${c.hourlyRate.toFixed(2)} = ${cur} ${c.regularPay.toFixed(2)}`;
+            document.getElementById('calc-ot-detail').textContent = `${c.overtimeHours.toFixed(2)}h × ${cur} ${c.overtimeRate.toFixed(2)} = ${cur} ${c.overtimePay.toFixed(2)}`;
+            document.getElementById('calc-day-total').textContent = `${cur} ${c.totalPay.toFixed(2)}`;
+        }
+
+        // =========================================================================
+        // EMISIÓN DE BOLETA DE PAGO Y GENERACIÓN DE PDF TAMAÑO CARTA (LETTER)
+        // =========================================================================
+        function openPaySlipPreviewModal() {
+            const emp = appState.employees.find(e => e.id === selectedEmployeeId);
+            if (!emp) return;
+
+            const dateFrom = document.getElementById('detail-filter-from').value;
+            const dateTo = document.getElementById('detail-filter-to').value;
+
+            // Tomar los registros pendientes de pago dentro del filtro de fechas
+            const unpaidRecords = appState.attendance
+                .filter(a => a.employeeId === emp.id && !a.paid)
+                .filter(a => {
+                    if (dateFrom && a.date < dateFrom) return false;
+                    if (dateTo && a.date > dateTo) return false;
+                    return true;
+                })
+                .sort((a, b) => a.date.localeCompare(b.date));
+
+            if (unpaidRecords.length === 0) {
+                showToast('No hay registros pendientes de pago para liquidar', 'error');
+                return;
+            }
+
+            const receiptNum = `N° ${String(appState.receiptCounter).padStart(4, '0')}`;
+            const payDate = getTodayStr();
+            const minDate = unpaidRecords[0].date;
+            const maxDate = unpaidRecords[unpaidRecords.length - 1].date;
+            const periodStr = minDate === maxDate ? formatDisplayDate(minDate) : `${formatDisplayDate(minDate)} al ${formatDisplayDate(maxDate)}`;
+
+            const totalRegHrs = Number(unpaidRecords.reduce((s, r) => s + r.regularHours, 0).toFixed(2));
+            const totalOtHrs = Number(unpaidRecords.reduce((s, r) => s + r.overtimeHours, 0).toFixed(2));
+            const totalHrs = Number((totalRegHrs + totalOtHrs).toFixed(2));
+
+            const totalRegPay = Number(unpaidRecords.reduce((s, r) => s + r.regularPay, 0).toFixed(2));
+            const totalOtPay = Number(unpaidRecords.reduce((s, r) => s + r.overtimePay, 0).toFixed(2));
+            const totalPay = Number((totalRegPay + totalOtPay).toFixed(2));
+
+            // Servicios únicos brindados en el periodo
+            const uniqueServices = [...new Set(unpaidRecords.map(r => r.serviceDesc).filter(Boolean))].join(', ');
+
+            currentPaySlipDraft = {
+                id: 'bol_' + Date.now(),
+                receiptNumber: receiptNum,
+                employeeId: emp.id,
+                employeeName: emp.name,
+                employeeDoc: emp.doc || 'No especificado',
+                employeeRole: emp.role,
+                payDate,
+                period: periodStr,
+                servicesSummary: uniqueServices || emp.role,
+                totalRegHrs,
+                totalOtHrs,
+                totalHrs,
+                totalRegPay,
+                totalOtPay,
+                totalPay,
+                currency: appState.company.currency,
+                records: unpaidRecords
+            };
+
+            viewingExistingReceipt = false;
+            document.getElementById('btn-confirm-and-download-pdf').innerHTML =
+                `<i data-lucide="file-down" class="w-4 h-4"></i><span>Confirmar Pago y Descargar PDF A4</span>`;
+
+            populateLetterSheet(currentPaySlipDraft);
+            document.getElementById('payslip-modal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function openExistingReceiptModal(receiptId) {
+            const receipt = appState.receipts.find(r => r.id === receiptId);
+            if (!receipt) return;
+
+            currentPaySlipDraft = receipt;
+            viewingExistingReceipt = true;
+            document.getElementById('btn-confirm-and-download-pdf').innerHTML =
+                `<i data-lucide="file-down" class="w-4 h-4"></i><span>Descargar PDF Tamaño Carta</span>`;
+
+            populateLetterSheet(receipt);
+            document.getElementById('payslip-modal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function populateLetterSheet(data) {
+            const cur = data.currency;
+            document.getElementById('pdf-company-name').textContent = appState.company.name;
+            const previewLogo = document.getElementById('pdf-company-logo');
+            previewLogo.src = appState.company.logo || '';
+            previewLogo.classList.toggle('hidden', !appState.company.logo);
+            document.getElementById('pdf-company-ruc').textContent = `RUC / ID: ${appState.company.ruc || '-'}`;
+            document.getElementById('pdf-company-address').textContent = `Dirección: ${appState.company.address || '-'}`;
+            document.getElementById('pdf-receipt-number').textContent = data.receiptNumber;
+
+            document.getElementById('pdf-emp-name').textContent = data.employeeName;
+            document.getElementById('pdf-emp-doc').textContent = data.employeeDoc;
+            document.getElementById('pdf-emp-role').textContent = data.employeeRole;
+            document.getElementById('pdf-pay-date').textContent = formatDisplayDate(data.payDate);
+            document.getElementById('pdf-period').textContent = data.period;
+
+            document.getElementById('pdf-services-summary').textContent = `Servicios: ${data.servicesSummary}`;
+            document.getElementById('pdf-summary-reg-hrs').textContent = `${data.totalRegHrs.toFixed(2)} hrs`;
+            document.getElementById('pdf-summary-reg-pay').textContent = `${cur} ${data.totalRegPay.toFixed(2)}`;
+            document.getElementById('pdf-summary-ot-hrs').textContent = `${data.totalOtHrs.toFixed(2)} hrs`;
+            document.getElementById('pdf-summary-ot-pay').textContent = `${cur} ${data.totalOtPay.toFixed(2)}`;
+            document.getElementById('pdf-summary-total-hrs').textContent = `${data.totalHrs.toFixed(2)} hrs`;
+            document.getElementById('pdf-summary-total-pay').textContent = `${cur} ${data.totalPay.toFixed(2)}`;
+
+            document.getElementById('pdf-daily-rows').innerHTML = data.records.map(r => `
+                <tr>
+                    <td class="border border-slate-300 py-1.5 px-2 whitespace-nowrap">${formatDisplayDate(r.date)}</td>
+                    <td class="border border-slate-300 py-1.5 px-2 text-center whitespace-nowrap">${r.timeIn} - ${r.timeOut}</td>
+                    <td class="border border-slate-300 py-1.5 px-2">${escapeHTML(r.serviceDesc)}</td>
+                    <td class="border border-slate-300 py-1.5 px-2 text-right">${r.regularHours.toFixed(2)}h</td>
+                    <td class="border border-slate-300 py-1.5 px-2 text-right">${r.overtimeHours.toFixed(2)}h</td>
+                    <td class="border border-slate-300 py-1.5 px-2 text-right font-semibold">${cur} ${r.totalPay.toFixed(2)}</td>
+                </tr>
+            `).join('');
+
+        }
+
+        function closePaySlipModal() {
+            document.getElementById('payslip-modal').classList.add('hidden');
+        }
+
+        function confirmPaymentAndDownloadPDF() {
+            if (!currentPaySlipDraft) return;
+
+            // Si es una liquidación nueva, marcar registros como pagados y guardar boleta
+            if (!viewingExistingReceipt) {
+                const paidIds = new Set(currentPaySlipDraft.records.map(r => r.id));
+                appState.attendance.forEach(a => {
+                    if (paidIds.has(a.id)) {
+                        a.paid = true;
+                        a.receiptNumber = currentPaySlipDraft.receiptNumber;
+                        a.paidDate = currentPaySlipDraft.payDate;
+                    }
+                });
+
+                appState.receipts.unshift(currentPaySlipDraft);
+                appState.receiptCounter += 1;
+                saveState();
+                viewingExistingReceipt = true;
+
+                document.getElementById('btn-confirm-and-download-pdf').innerHTML =
+                    `<i data-lucide="file-down" class="w-4 h-4"></i><span>Descargar PDF Tamaño Carta</span>`;
+                lucide.createIcons();
+
+                renderEmployeeDetail();
+                showToast(`Pago registrado con Boleta ${currentPaySlipDraft.receiptNumber}`, 'success');
+            }
+
+            generateLetterPDF(currentPaySlipDraft);
+        }
+
+        /**
+         * Genera y descarga un PDF vectorial nítido en formato TAMAÑO CARTA (Letter: 215.9mm x 279.4mm)
+         */
+        function generateLetterPDF(data) {
+            const { jsPDF } = window.jspdf;
+            // Formato A4 = 210 x 297 mm
+            const doc = new jsPDF({
+                orientation: 'portrait',
+                unit: 'mm',
+                format: 'a4'
+            });
+
+            const cur = data.currency;
+            const pageWidth = doc.internal.pageSize.getWidth(); // 210 mm
+            const margin = 15;
+
+            // Encabezado Empresa
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(15);
+            doc.setTextColor(15, 23, 42);
+            doc.text(appState.company.name.toUpperCase(), margin + (appState.company.logo ? 19 : 0), 20);
+
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(9);
+            doc.setTextColor(71, 85, 105);
+            doc.text(`RUC / ID: ${appState.company.ruc || '-'}`, margin + (appState.company.logo ? 19 : 0), 25);
+            doc.text(`Dirección: ${appState.company.address || '-'}`, margin + (appState.company.logo ? 19 : 0), 29.5);
+
+            if (appState.company.logo) { try { doc.addImage(appState.company.logo, 'PNG', margin, 7, 16, 16, undefined, 'FAST'); } catch (e) { try { doc.addImage(appState.company.logo, margin, 7, 16, 16); } catch (_) {} } }
+
+            // Recuadro Número de Boleta
+            doc.setDrawColor(15, 23, 42);
+            doc.setLineWidth(0.5);
+            doc.rect(pageWidth - margin - 50, 13, 50, 18);
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(8);
+            doc.text('BOLETA DE PAGO', pageWidth - margin - 25, 19, { align: 'center' });
+            doc.setFontSize(12);
+            doc.setTextColor(15, 23, 42);
+            doc.text(data.receiptNumber, pageWidth - margin - 25, 26.5, { align: 'center' });
+
+            // Línea divisoria
+            doc.line(margin, 35, pageWidth - margin, 35);
+
+            // Bloque Datos del Trabajador
+            doc.setFillColor(248, 250, 252);
+            doc.setDrawColor(203, 213, 225);
+            doc.rect(margin, 39, pageWidth - margin * 2, 22, 'FD');
+
+            doc.setFontSize(9);
+            doc.setFont('helvetica', 'bold');
+            doc.setTextColor(15, 23, 42);
+            doc.text(`TRABAJADOR: ${data.employeeName}`, margin + 4, 45);
+            doc.setFont('helvetica', 'normal');
+            doc.text(`Documento ID: ${data.employeeDoc}`, margin + 4, 51);
+            doc.text(`Cargo / Servicio: ${data.employeeRole}`, margin + 4, 57);
+
+            doc.text(`Fecha de Pago: ${formatDisplayDate(data.payDate)}`, pageWidth - margin - 4, 45, { align: 'right' });
+            doc.text(`Periodo: ${data.period}`, pageWidth - margin - 4, 51, { align: 'right' });
+            doc.text(`Jornada Estándar: 8.00 hrs/día`, pageWidth - margin - 4, 57, { align: 'right' });
+
+            // Sección 1: Resumen Consolidado
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(10);
+            doc.text('1. RESUMEN DE SERVICIOS Y LIQUIDACIÓN', margin, 69);
+
+            doc.autoTable({
+                startY: 72,
+                margin: { left: margin, right: margin },
+                head: [['Concepto / Tipo de Servicio Brindado', 'Horas', 'Importe']],
+                body: [
+                    [
+                        `Horas Normales (Jornada base 8h)\nServicio: ${data.servicesSummary}`,
+                        `${data.totalRegHrs.toFixed(2)} hrs`,
+                        `${cur} ${data.totalRegPay.toFixed(2)}`
+                    ],
+                    [
+                        'Horas Extras Trabajadas (Excedente sobre 8h)',
+                        `${data.totalOtHrs.toFixed(2)} hrs`,
+                        `${cur} ${data.totalOtPay.toFixed(2)}`
+                    ]
+                ],
+                foot: [[
+                    'TOTAL HORAS TRABAJADAS Y CANTIDAD PAGADA:',
+                    `${data.totalHrs.toFixed(2)} hrs`,
+                    `${cur} ${data.totalPay.toFixed(2)}`
+                ]],
+                theme: 'grid',
+                headStyles: { fillColor: [30, 41, 59], textColor: 255, fontStyle: 'bold', fontSize: 9 },
+                bodyStyles: { fontSize: 8.5, textColor: 30 },
+                footStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: 'bold', fontSize: 9.5 },
+                columnStyles: {
+                    1: { halign: 'center', cellWidth: 30 },
+                    2: { halign: 'right', cellWidth: 38 }
+                }
+            });
+
+            // Sección 2: Detalle Diario
+            const nextY = doc.lastAutoTable.finalY + 9;
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(10);
+            doc.text('2. DETALLE DIARIO DE ASISTENCIA', margin, nextY);
+
+            doc.autoTable({
+                startY: nextY + 3,
+                margin: { left: margin, right: margin },
+                head: [['Fecha', 'Horario', 'Servicio Brindado', 'H. Norm', 'H. Extra', 'Subtotal']],
+                body: data.records.map(r => [
+                    formatDisplayDate(r.date),
+                    `${r.timeIn} - ${r.timeOut}`,
+                    r.serviceDesc,
+                    `${r.regularHours.toFixed(2)}h`,
+                    `${r.overtimeHours.toFixed(2)}h`,
+                    `${cur} ${r.totalPay.toFixed(2)}`
+                ]),
+                theme: 'grid',
+                headStyles: { fillColor: [226, 232, 240], textColor: 15, fontStyle: 'bold', fontSize: 8 },
+                bodyStyles: { fontSize: 8, textColor: 40 },
+                columnStyles: {
+                    0: { cellWidth: 28 },
+                    1: { cellWidth: 26, halign: 'center' },
+                    3: { cellWidth: 18, halign: 'right' },
+                    4: { cellWidth: 18, halign: 'right' },
+                    5: { cellWidth: 26, halign: 'right', fontStyle: 'bold' }
+                }
+            });
+
+            let declarationY = doc.lastAutoTable.finalY + 10;
+            if (declarationY > 270) { doc.addPage(); declarationY = 20; }
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(8);
+            doc.setTextColor(71, 85, 105);
+            const declaration = 'Declaro haber recibido a mi entera satisfacción el importe total indicado en la presente boleta de pago por los servicios prestados y las horas detalladas en el periodo señalado.';
+            doc.text(doc.splitTextToSize(declaration, pageWidth - margin * 2), margin, declarationY);
+
+            const safeEmpName = data.employeeName.replace(/[^a-zA-Z0-9]/g, '_');
+            const safeNum = data.receiptNumber.replace(/[^0-9]/g, '');
+            const fileName = `Boleta_${safeNum}_${safeEmpName}.pdf`;
+            if (window.AndroidBridge && typeof window.AndroidBridge.savePdf === 'function') {
+                window.AndroidBridge.savePdf(doc.output('datauristring'), fileName);
+            } else {
+                doc.save(fileName);
+            }
+        }
+
+        // =========================================================================
+        // HISTORIAL DE BOLETAS EMITIDAS
+        // =========================================================================
+        function renderIssuedReceiptsList() {
+            const tbody = document.getElementById('issued-receipts-table');
+            const emptyState = document.getElementById('empty-receipts-state');
+
+            if (appState.receipts.length === 0) {
+                tbody.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            tbody.innerHTML = appState.receipts.map(r => `
+                <tr class="hover:bg-slate-50 transition">
+                    <td class="py-3.5 px-4 font-bold text-slate-900">${escapeHTML(r.receiptNumber)}</td>
+                    <td class="py-3.5 px-4 text-slate-600">${formatDisplayDate(r.payDate)}</td>
+                    <td class="py-3.5 px-4 font-semibold text-slate-800">${escapeHTML(r.employeeName)}</td>
+                    <td class="py-3.5 px-4 text-xs text-slate-500">${escapeHTML(r.period)}</td>
+                    <td class="py-3.5 px-4 text-right font-medium text-blue-600">${r.totalHrs.toFixed(2)} hrs</td>
+                    <td class="py-3.5 px-4 text-right font-extrabold text-emerald-600">${r.currency} ${r.totalPay.toFixed(2)}</td>
+                    <td class="py-3.5 px-4 text-center">
+                        <button onclick="openExistingReceiptModal('${r.id}')"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 hover:bg-blue-600 text-white text-xs font-semibold rounded-lg transition">
+                            <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
+                            <span>Ver / PDF A4</span>
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        // =========================================================================
+        // ELIMINACIONES, CONFIGURACIÓN, RESPALDOS Y DATOS DEMO
+        // =========================================================================
+        // No permitir borrar empleados con jornadas pendientes de pago.
+        function pendingEmployeeShifts(empId) {
+            return appState.attendance.filter(a => String(a.employeeId) === String(empId) && a.paid !== true);
+        }
+
+        function promptDeleteEmployee(empId) {
+            const emp = appState.employees.find(e => String(e.id) === String(empId));
+            if (!emp) return;
+            const pending = pendingEmployeeShifts(empId);
+            if (pending.length > 0) {
+                const amount = pending.reduce((sum, a) => sum + (Number(a.totalPay) || 0), 0);
+                showToast(`No se puede eliminar a ${emp.name}: tiene ${pending.length} jornada(s) sin pagar (${appState.company.currency} ${amount.toFixed(2)}). Primero liquida las jornadas.`, 'error');
+                return;
+            }
+            openConfirmModal(
+                'Eliminar empleado',
+                `¿Eliminar a ${emp.name} del directorio? Las boletas y jornadas ya pagadas se conservarán en el historial.`,
+                () => {
+                    // Comprobación adicional justo antes de borrar.
+                    if (pendingEmployeeShifts(empId).length > 0) {
+                        showToast('No se puede eliminar: aún hay jornadas pendientes de pago.', 'error');
+                        return;
+                    }
+                    appState.employees = appState.employees.filter(e => String(e.id) !== String(empId));
+                    if (String(selectedEmployeeId) === String(empId)) selectedEmployeeId = null;
+                    // No se eliminan jornadas pagadas ni recibos emitidos.
+                    saveState();
+                    renderEmployeesDirectory();
+                    showToast('Empleado eliminado. Se conservó su historial pagado.', 'success');
+                }
+            );
+        }
+
+        function promptDeleteAttendance(attId) {
+            openConfirmModal(
+                'Eliminar Registro',
+                '¿Estás seguro de eliminar este registro de asistencia?',
+                () => {
+                    appState.attendance = appState.attendance.filter(a => a.id !== attId);
+                    saveState();
+                    renderEmployeeDetail();
+                    showToast('Registro eliminado', 'info');
+                }
+            );
+        }
+
+        function openConfirmModal(title, desc, onConfirm) {
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-desc').textContent = desc;
+            document.getElementById('confirm-modal').classList.remove('hidden');
+            document.getElementById('confirm-action-btn').onclick = () => {
+                onConfirm();
+                closeConfirmModal();
+            };
+        }
+
+        function closeConfirmModal() {
+            document.getElementById('confirm-modal').classList.add('hidden');
+        }
+
+        let companyLogoDraft = '';
+        function previewCompanyLogo(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+            if (!file.type.startsWith('image/')) { showToast('Selecciona una imagen válida', 'error'); event.target.value=''; return; }
+            if (file.size > 2 * 1024 * 1024) { showToast('El logo debe pesar menos de 2 MB', 'error'); event.target.value=''; return; }
+            const reader = new FileReader();
+            reader.onload = () => { companyLogoDraft = String(reader.result || ''); const img = document.getElementById('cfg-logo-preview'); img.src = companyLogoDraft; img.classList.remove('hidden'); };
+            reader.readAsDataURL(file);
+        }
+        function removeCompanyLogo() {
+            companyLogoDraft = '';
+            document.getElementById('cfg-company-logo').value = '';
+            const img = document.getElementById('cfg-logo-preview'); img.src=''; img.classList.add('hidden');
+        }
+
+        function openCompanySettingsModal() {
+            companyLogoDraft = appState.company.logo || '';
+            document.getElementById('cfg-company-name').value = appState.company.name;
+            document.getElementById('cfg-company-ruc').value = appState.company.ruc;
+            document.getElementById('cfg-company-address').value = appState.company.address;
+            document.getElementById('cfg-currency').value = appState.company.currency;
+            const logoPreview = document.getElementById('cfg-logo-preview');
+            logoPreview.src = appState.company.logo || '';
+            logoPreview.classList.toggle('hidden', !appState.company.logo);
+            document.getElementById('cfg-company-logo').value = '';
+            const modal = document.getElementById('company-modal');
+            modal.classList.remove('hidden');
+            modal.scrollTop = 0;
+        }
+
+        function closeCompanySettingsModal() {
+            document.getElementById('company-modal').classList.add('hidden');
+        }
+
+        function exportBackupJSON() {
+            const blob = new Blob([JSON.stringify(appState, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Respaldo_Nomina_8h_${getTodayStr()}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('Respaldo JSON descargado', 'success');
+        }
+
+        function exportCSVReport() {
+            if (appState.attendance.length === 0) {
+                showToast('No hay registros de asistencia para exportar', 'info');
+                return;
+            }
+            const cur = appState.company.currency;
+            const headers = ['Fecha', 'Empleado', 'DNI', 'Cargo', 'Ingreso', 'Salida', 'Servicio', 'Horas Normales', 'Horas Extras', `Total (${cur})`, 'Estado', 'Boleta'];
+            const rows = appState.attendance.map(a => {
+                const emp = appState.employees.find(e => e.id === a.employeeId) || { name: 'Desconocido', doc: '', role: '' };
+                return [
+                    a.date,
+                    `"${emp.name.replace(/"/g, '""')}"`,
+                    `"${(emp.doc || '').replace(/"/g, '""')}"`,
+                    `"${emp.role.replace(/"/g, '""')}"`,
+                    a.timeIn,
+                    a.timeOut,
+                    `"${a.serviceDesc.replace(/"/g, '""')}"`,
+                    a.regularHours.toFixed(2),
+                    a.overtimeHours.toFixed(2),
+                    a.totalPay.toFixed(2),
+                    a.paid ? 'Pagado' : 'Pendiente',
+                    a.receiptNumber || ''
+                ].join(',');
+            });
+
+            const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Reporte_Asistencia_${getTodayStr()}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('Reporte CSV exportado correctamente', 'success');
+        }
+
+        function importBackupJSON(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = e => {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    if (Array.isArray(data.employees) && Array.isArray(data.attendance)) {
+                        appState = { ...appState, ...data };
+                        saveState();
+                        updateCurrencyLabels();
+                        navigateTo('employees');
+                        showToast('Datos restaurados correctamente', 'success');
+                    } else {
+                        throw new Error('Estructura inválida');
+                    }
+                } catch (err) {
+                    showToast('Archivo de respaldo no válido', 'error');
+                }
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        function loadDemoData() {
+            const emp1 = { id: 'emp_demo_1', name: 'Carlos Mendoza', doc: '45128963', role: 'Técnico de Instalación', dailyRate8h: 80.00, overtimeSameAsNormal: true, overtimeRateSoles: null };
+            const emp2 = { id: 'emp_demo_2', name: 'María Elena Torres', doc: '71234589', role: 'Atención y Caja', dailyRate8h: 64.00, overtimeSameAsNormal: true, overtimeRateSoles: null };
+
+            const today = new Date();
+            const dayOffset = offset => {
+                const d = new Date(today);
+                d.setDate(today.getDate() - offset);
+                return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            };
+
+            const demoShifts = [
+                { emp: emp1, date: dayOffset(2), in: '08:00', out: '16:00', desc: 'Instalación de redes eléctricas' }, // 8h exactas
+                { emp: emp1, date: dayOffset(1), in: '08:00', out: '18:00', desc: 'Mantenimiento preventivo + soporte' }, // 10h (8h + 2h extra)
+                { emp: emp1, date: dayOffset(0), in: '08:00', out: '14:00', desc: 'Inspección técnica en campo' }, // 6h (< 8h)
+                { emp: emp2, date: dayOffset(1), in: '09:00', out: '17:00', desc: 'Atención al cliente y cierre de caja' }, // 8h exactas
+                { emp: emp2, date: dayOffset(0), in: '09:00', out: '18:30', desc: 'Inventario y atención en tienda' } // 9.5h (8h + 1.5h extra)
+            ];
+
+            appState.employees = [emp1, emp2];
+            appState.attendance = demoShifts.map((s, idx) => {
+                const calc = calculateShiftPay(s.in, s.out, s.emp.dailyRate8h, (s.emp.overtimeSameAsNormal === false ? Number(s.emp.overtimeRateSoles || 0) : (s.emp.dailyRate8h / 8)));
+                return {
+                    id: 'att_demo_' + idx,
+                    employeeId: s.emp.id,
+                    date: s.date,
+                    timeIn: s.in,
+                    timeOut: s.out,
+                    dailyRate8h: s.emp.dailyRate8h,
+                    overtimeRate: (s.emp.overtimeSameAsNormal === false ? Number(s.emp.overtimeRateSoles || 0) : (s.emp.dailyRate8h / 8)),
+                    serviceDesc: s.desc,
+                    ...calc,
+                    paid: false,
+                    receiptNumber: null
+                };
+            });
+
+            saveState();
+            renderEmployeesDirectory();
+            showToast('Datos de ejemplo cargados', 'success');
+        }
+
+        function showToast(msg, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const el = document.createElement('div');
+            const border = type === 'error' ? 'border-rose-500' : type === 'info' ? 'border-blue-500' : 'border-emerald-500';
+            el.className = `bg-slate-900 text-white border-l-4 ${border} px-4 py-3 rounded-xl shadow-lg text-sm font-medium pointer-events-auto transition-all`;
+            el.textContent = msg;
+            container.appendChild(el);
+            setTimeout(() => el.remove(), 3200);
+        }
+
+        function escapeHTML(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+    </script>
+</body>
+</html>
