@@ -21,6 +21,19 @@ jobs:
           test -f app/build.gradle
       - name: Corregir acceso a Mi negocio
         run: python3 scripts/fix-config-v1.3.3.py
+      - name: Separar Configuracion de la emision de boletas
+        run: python3 scripts/fix-settings-v1.3.4.py
+      - name: Validar sintaxis JavaScript
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          text = Path("app/src/main/assets/index.html").read_text()
+          scripts = re.findall(r"<script(?:\\s[^>]*)?>([\\s\\S]*?)</script>", text)
+          for i, code in enumerate(scripts):
+              if code.strip(): Path(f"/tmp/control-script-{i}.js").write_text(code)
+          PY
+          for file in /tmp/control-script-*.js; do [ -e "$file" ] || continue; node --check "$file"; done
       - name: Preparar Java 17
         uses: actions/setup-java@v4
         with:
@@ -35,6 +48,6 @@ jobs:
       - name: Publicar APK descargable
         uses: actions/upload-artifact@v4
         with:
-          name: Control-Asistencia-v1.3.3-debug
+          name: Control-Asistencia-v1.3.4-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
