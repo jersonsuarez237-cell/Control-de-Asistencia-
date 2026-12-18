@@ -39,6 +39,22 @@ jobs:
         run: |
           python3 -m pip install --user Pillow
           python3 scripts/new-icon-backup-v1.4.1.py
+      - name: Configurar firma constante para actualizaciones
+        env:
+          ANDROID_SIGNING_BUNDLE_B64: ${{ secrets.ANDROID_SIGNING_BUNDLE_B64 }}
+        run: |
+          python3 scripts/configure-persistent-signing.py
+          if [ -n "$ANDROID_SIGNING_BUNDLE_B64" ]; then
+            mkdir -p "$RUNNER_TEMP/control-signing"
+            printf %s "$ANDROID_SIGNING_BUNDLE_B64" | base64 --decode > "$RUNNER_TEMP/control-signing/private-bundle.zip"
+            unzip -q "$RUNNER_TEMP/control-signing/private-bundle.zip" -d "$RUNNER_TEMP/control-signing"
+            test -s "$RUNNER_TEMP/control-signing/control-release.jks"
+            test -s "$RUNNER_TEMP/control-signing/signing.properties"
+            echo "CONTROL_SIGN_DIR=$RUNNER_TEMP/control-signing" >> "$GITHUB_ENV"
+            echo "Firma privada persistente activada."
+          else
+            echo "::warning::Falta el secreto ANDROID_SIGNING_BUNDLE_B64. Este APK debug no podrá actualizar compilaciones con firma diferente."
+          fi
       - name: Preparar bibliotecas locales para Android
         run: |
           mkdir -p app/src/main/assets/vendor
