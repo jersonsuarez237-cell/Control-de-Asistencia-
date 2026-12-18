@@ -85,7 +85,7 @@ s=s.replace(anchor,"""            const dailyRate = parseFloat(document.getEleme
             const c = calculateShiftPay(timeIn, timeOut, dailyRate,
                 emp ? (emp.overtimeSameAsNormal === false ? Number(emp.overtimeRateSoles || 0) : (dailyRate / 8)) : (dailyRate / 8),
                 checked.checked);""",1)
-anchor='        function syncAttDisplay(){'
+anchor='        function syncAttDisplay() {'
 assert anchor in s
 s=s.replace(anchor,anchor+'''
             if(document.getElementById('att-end-date-preview')) updateAttendanceCalculationPreview();''',1)
