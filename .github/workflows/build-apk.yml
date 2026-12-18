@@ -35,6 +35,10 @@ jobs:
         run: python3 scripts/overnight-shifts-v1.3.9.py
       - name: Seleccionar fecha real de salida con calendario
         run: python3 scripts/explicit-exit-date-v1.4.0.py
+      - name: Crear icono profesional y respaldo Android
+        run: |
+          python3 -m pip install --user Pillow
+          python3 scripts/new-icon-backup-v1.4.1.py
       - name: Preparar bibliotecas locales para Android
         run: |
           mkdir -p app/src/main/assets/vendor
@@ -71,6 +75,6 @@ jobs:
       - name: Publicar APK descargable
         uses: actions/upload-artifact@v4
         with:
-          name: Control-Asistencia-v1.4.0-debug
+          name: Control-Asistencia-v1.4.1-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
