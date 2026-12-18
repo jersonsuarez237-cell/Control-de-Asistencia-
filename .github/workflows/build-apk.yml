@@ -31,6 +31,8 @@ jobs:
         run: python3 scripts/fix-payments-v1.3.7.py
       - name: Corregir modales y avisos invisibles
         run: python3 scripts/fix-global-modals-v1.3.8.py
+      - name: Permitir jornadas que terminan al dia siguiente
+        run: python3 scripts/overnight-shifts-v1.3.9.py
       - name: Preparar bibliotecas locales para Android
         run: |
           mkdir -p app/src/main/assets/vendor
@@ -67,6 +69,6 @@ jobs:
       - name: Publicar APK descargable
         uses: actions/upload-artifact@v4
         with:
-          name: Control-Asistencia-v1.3.8-debug
+          name: Control-Asistencia-v1.3.9-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
